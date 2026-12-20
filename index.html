@@ -34,7 +34,7 @@
     <section class="panel"><h2>Dönem karşılaştırması</h2><p class="sub">Veri sırası eskiden yeniye olmalıdır. Son dönemlerin rakam dağılımını karşılaştır.</p><div id="periods" class="empty">Veri yüklendiğinde gösterilecek.</div></section>
     <section class="panel"><h2>Hane bazlı dağılım</h2><p class="sub">Her basamaktaki rakamların görülme sıklığı.</p><div id="positions" class="empty">Veri yüklendiğinde gösterilecek.</div></section>
     <section class="panel full"><h2>Veri kalite kontrolü</h2><p class="sub">Yüklenen listenin tekrar ve biçim kontrolleri.</p><div id="quality" class="empty">Veri yüklendiğinde gösterilecek.</div></section>
-    <section class="panel full"><div class="sectionhead"><div><h2>Analiz tabanlı tahmin adayları</h2><p class="sub">Geçmiş genel dağılımı ve son 50 çekilişin hane frekanslarını birlikte değerlendirir.</p></div><button class="btn" id="predict" disabled>TAHMİN OLUŞTUR</button></div><div class="help" id="predictInfo">Önce geçmiş sonuçları yükleyip analiz et.</div><div class="stats" style="grid-template-columns:repeat(2,1fr)"><div class="stat"><span>Teorik tek numara olasılığı*</span><strong id="theoryOdds">—</strong></div><div class="stat"><span>Modelin en yüksek aday tahmini**</span><strong id="modelOdds">—</strong></div></div><div id="predictions" class="empty" style="margin-top:12px">Tahmin adayları burada listelenecek.</div><p class="help">* Her haneli dizinin eşit olasılıkla çekildiği ve tek kazanan numara bulunduğu basitleştirilmiş varsayımda: 1/10ⁿ. **Model değeri, hanelerin bağımsız olduğu varsayımıyla geçmiş frekanslardan hesaplanan deneysel skor/olasılık tahminidir; resmî kazanma ihtimali değildir ve teorik olasılığın yerine geçmez.</p></section>
+    <section class="panel full"><div class="sectionhead"><div><h2>Olasılık temelli numara üretici</h2><p class="sub">Her geçerli numaraya eşit şans tanır. Geçmiş frekanslar numaraları sıralamak için kullanılmaz.</p></div><button class="btn" id="predict" disabled>ADİL RASTGELE ADAYLAR ÜRET</button></div><div class="help" id="predictInfo">Önce geçmiş sonuçları yükleyip analiz et.</div><div class="stats" style="grid-template-columns:repeat(2,1fr)"><div class="stat"><span>Tek biletin teorik şansı*</span><strong id="theoryOdds">—</strong></div><div class="stat"><span>Üretilen biletlerin toplam şansı*</span><strong id="modelOdds">—</strong></div></div><div id="predictions" class="empty" style="margin-top:12px">Eşit olasılıklı adaylar burada listelenecek.</div><p class="help">* 7 haneli numara uzayında 10.000.000 olası numara ve tek büyük ikramiye numarası olduğu varsayılmıştır. Birbirinden farklı 5 numara için toplam şans 5/10.000.000 olur. Bu oran geçmiş sonuçlardan etkilenmez ve kazanma garantisi değildir.</p></section>
 
     <section class="panel full"><div class="sectionhead"><div><h2>Geçmiş veri üzerinde model testi</h2><p class="sub">Walk-forward backtest: Her çekiliş yalnızca kendisinden önceki sonuçlarla değerlendirilir.</p></div><button class="btn secondary" id="backtest" disabled>GERİYE DÖNÜK TEST ET</button></div><div class="help" id="backtestInfo">Önce veriyi analiz et. En az 40 kayıt gerekir; liste eskiden yeniye sıralanmış olmalıdır.</div><div id="backtestResults" class="empty" style="margin-top:12px">Test sonuçları burada gösterilecek.</div><p class="help">Test, her hanede modelin verdiği olasılığın gerçekleşen rakama ne kadar yakın olduğunu ölçer. Log-loss değeri ne kadar düşükse o kadar iyidir. Referans model her rakama %10 olasılık verir; rastgele doğru hane oranı %10'dur. Geçmiş test sonucu gelecek çekilişlerde avantaj veya kazanç garantisi değildir.</p></section>
     <section class="panel full"><div class="sectionhead"><div><h2>Rastgele kombinasyon üretici</h2><p class="sub">Seçilen uzunlukta rastgele numara üretir; istatistiksel avantaj sağlamaz.</p></div><button class="btn secondary" id="generate" disabled>YENİ NUMARALAR ÜRET</button></div><div class="actions" style="margin:12px 0"><input class="field" id="length" type="number" min="1" max="12" value="7" style="max-width:100px"><input class="field" id="quantity" type="number" min="1" max="20" value="5" style="max-width:100px"></div><div id="generated" class="numberlist"><span class="help">Önce analiz için veri yükle.</span></div></section>
@@ -182,37 +182,27 @@
    $('backtestInfo').textContent='Son '+testCount+' kayıt test edildi; her kayıt için yalnızca önceki çekilişler eğitimde kullanıldı. Eğitim başlangıcı: '+start+' kayıt.';
    $('backtestResults').innerHTML='<div class="stats" style="grid-template-columns:repeat(2,1fr);margin:0 0 14px"><div class="stat"><span>Model ortalama log-loss</span><strong>'+avgModel.toFixed(4)+'</strong></div><div class="stat"><span>Eşit olasılıklı referans log-loss</span><strong>'+avgBase.toFixed(4)+'</strong></div><div class="stat"><span>Model hane isabeti</span><strong>'+fmtPct(hitRate)+'</strong></div><div class="stat"><span>Rastgele referans</span><strong>10.00%</strong></div></div><p class="help">Log-loss farkı: '+(improvement>=0?'+':'')+improvement.toFixed(2)+'% (pozitif değer test döneminde daha düşük kayıp demektir). Tam numara isabeti: '+exact+' / '+testCount+'; bu metrik çok düşük olasılıklı olduğundan tek başına model kalitesi ölçütü değildir.</p><div class="tablewrap"><table><thead><tr><th>Hane</th><th>Model doğru tahmin</th><th>Ortalama log-loss</th></tr></thead><tbody>'+perPos.map((p,i)=>'<tr><td>'+(i+1)+'</td><td>'+fmtPct(p.hits/p.count*100)+'</td><td>'+(p.loss/p.count).toFixed(4)+'</td></tr>').join('')+'</tbody></table></div><p class="help">Not: Rastgele referansın beklenen hane isabeti %10 olarak kabul edilir; gerçekleşen rastgele isabet bu değerden sapabilir. Test sonuçları veri sırasının ve kaynak doğruluğunun doğru olmasına bağlıdır.</p>';
  }
+ function secureRandomDigit(){
+   if(window.crypto&&typeof window.crypto.getRandomValues==='function'){
+     const a=new Uint32Array(1),limit=Math.floor(4294967296/10)*10;
+     do{window.crypto.getRandomValues(a);}while(a[0]>=limit);
+     return a[0]%10;
+   }
+   return Math.floor(Math.random()*10);
+ }
+ function randomNumber(len){let n='';for(let i=0;i<len;i++)n+=secureRandomDigit();return n;}
  function predict(){
    if(!draws.length)return;
-   const len=draws[0].length, recent=draws.slice(-Math.min(50,draws.length));
-   const allPos=Array.from({length:len},()=>Array(10).fill(0));
-   const recentPos=Array.from({length:len},()=>Array(10).fill(0));
-   draws.forEach(n=>[...n].forEach((d,i)=>allPos[i][+d]++));
-   recent.forEach(n=>[...n].forEach((d,i)=>recentPos[i][+d]++));
-   // Laplace/Dirichlet smoothing: add-one prior prevents unseen digits receiving zero model weight.
-   const pAll=allPos.map(row=>row.map(v=>(v+1)/(draws.length+10)));
-   const pRecent=recentPos.map(row=>row.map(v=>(v+1)/(recent.length+10)));
-   const probs=pAll.map((row,i)=>row.map((p,d)=>0.55*p+0.45*pRecent[i][d]));
-   const cumulative=probs.map(row=>{let s=0;return row.map(v=>(s+=v));});
-   const pool=new Set();let attempts=0;
-   while(pool.size<Math.min(500,Math.max(100,draws.length*10))&&attempts<30000){
-     attempts++;let n='';
-     for(let i=0;i<len;i++){
-       const r=Math.random(),row=cumulative[i];let d=row.findIndex(x=>r<=x);if(d<0)d=9;
-       n+=d;
-     }
-     pool.add(n);
-   }
-   const ranked=[...pool].map(n=>{
-     let p=1;[...n].forEach((d,i)=>p*=probs[i][+d]);
-     return {n,p};
-   }).sort((a,b)=>b.p-a.p).slice(0,10);
-   const theoretical=1/Math.pow(10,len);
+   const len=draws[0].length;
+   const qty=Math.max(1,Math.min(20,Math.floor(+$('quantity').value||5)));
+   const candidates=new Set();let attempts=0;
+   while(candidates.size<qty&&attempts<10000){candidates.add(randomNumber(len));attempts++;}
+   const list=[...candidates],space=Math.pow(10,len),single=1/space,combined=list.length/space;
    const sci=x=>x.toExponential(3);
-   $('theoryOdds').textContent='1 / '+fmt(Math.pow(10,len));
-   $('modelOdds').textContent=ranked.length?sci(ranked[0].p):'—';
-   $('predictions').innerHTML=ranked.length?'<div class="tablewrap"><table><thead><tr><th>#</th><th>Aday numara</th><th>Model olasılık tahmini**</th><th>Teorik olasılık*</th></tr></thead><tbody>'+ranked.map((x,i)=>'<tr><td>'+(i+1)+'</td><td><b style="font-size:16px;letter-spacing:.08em">'+x.n+'</b></td><td>'+sci(x.p)+'</td><td>'+sci(theoretical)+'</td></tr>').join('')+'</tbody></table></div>':'<div class="empty">Aday üretilemedi. Veriyi yeniden analiz et.</div>';
-   $('predictInfo').textContent='Dirichlet/Laplace (+1) düzeltmeli hane modeli: %55 tüm '+draws.length+' çekiliş + %45 son '+recent.length+' çekiliş. Adaylar, hanelerin bağımsız olduğu varsayımıyla çarpım olasılığına göre sıralandı.';
+   $('theoryOdds').textContent='1 / '+fmt(space);
+   $('modelOdds').textContent=list.length+' / '+fmt(space);
+   $('predictions').innerHTML=list.length?'<div class="tablewrap"><table><thead><tr><th>#</th><th>Rastgele aday numara</th><th>Bu numaranın teorik şansı*</th></tr></thead><tbody>'+list.map((n,i)=>'<tr><td>'+(i+1)+'</td><td><b style="font-size:16px;letter-spacing:.08em">'+n+'</b></td><td>1 / '+fmt(space)+'</td></tr>').join('')+'</tbody></table></div>':'<div class="empty">Aday üretilemedi. Yeniden dene.</div>';
+   $('predictInfo').textContent=list.length+' farklı numara üretildi. Her birinin şansı eşittir: '+sci(single)+'. Bu farklı numaralardan en az birinin büyük ikramiyeyi kazanma olasılığı, tek kazanan numara varsayımıyla '+sci(combined)+' ('+list.length+'/'+fmt(space)+'). '+(window.crypto&&window.crypto.getRandomValues?'Tarayıcının kriptografik rastgele sayı kaynağı kullanıldı.':'Güvenli rastgele kaynak kullanılamadı; standart rastgele üreticiye geçildi.');
  }
  $('autoLoad').addEventListener('click',loadHistoricalData);
  $('analyze').addEventListener('click',analyze);
@@ -241,7 +231,7 @@
  $('clear').addEventListener('click',()=>{$('raw').value='';draws=[];['drawCount','uniqueCount','digits'].forEach(x=>$(x).textContent='—');['summary','digitBars','topNumbers','distribution','periods','positions','quality'].forEach(x=>$(x).innerHTML='<div class="empty">Veri bekleniyor.</div>');$('generated').innerHTML='';$('generate').disabled=true;$('predict').disabled=true;$('backtest').disabled=true;$('backtestResults').innerHTML='<div class="empty">Veri bekleniyor.</div>';$('backtestInfo').textContent='Önce veriyi analiz et.';$('predictions').innerHTML='<div class="empty">Veri bekleniyor.</div>';$('predictInfo').textContent='Önce geçmiş sonuçları yükleyip analiz et.';$('theoryOdds').textContent='—';$('modelOdds').textContent='—';$('message').textContent='Veri temizlendi.';});
  $('sample').addEventListener('click',()=>{const blob=new Blob(['numara\n0000000\n'],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='milli-piyango-veri-sablonu.csv';a.click();URL.revokeObjectURL(a.href);});
  // Otomatik yükleme, aşağıdaki bağımsız güvenli başlatıcı tarafından yapılır.
- $('generate').addEventListener('click',()=>{const len=Math.max(1,Math.min(12,+$('length').value||7)),qty=Math.max(1,Math.min(20,+$('quantity').value||5));const out=new Set();while(out.size<qty){let n='';for(let i=0;i<len;i++)n+=Math.floor(Math.random()*10);out.add(n)}$('generated').innerHTML=[...out].map(n=>'<span class="pill">'+n+'</span>').join('');});
+ $('generate').addEventListener('click',()=>{const len=Math.max(1,Math.min(12,+$('length').value||7)),qty=Math.max(1,Math.min(20,+$('quantity').value||5));const out=new Set();let attempts=0;while(out.size<qty&&attempts<10000){out.add(randomNumber(len));attempts++;}$('generated').innerHTML=[...out].map(n=>'<span class="pill">'+n+'</span>').join('');});
 })();
 </script>
 
