@@ -213,21 +213,22 @@
    const reader=new FileReader();
    reader.onload=()=>{
      try{
-       const content=String(reader.result||'').replace(/^\\uFEFF/,'');
+       const content=String(reader.result||'').replace(/^\uFEFF/,'');
        if(!content.trim())throw new Error('Dosya boş görünüyor.');
-       let values=[];
        const rows=parseCsvRows(content);
+       let values=[];
        if(rows.length>1){
-         const headers=rows[0].map(x=>x.trim().replace(/^"|"$/g,'').toLocaleLowerCase('tr-TR').replace(/[ıİ]/g,'i').replace(/[_ -]/g,''));
-         const candidates=['kazanan_numara','kazanan numara','numaralar','numara','number','winningnumber','biletno','numara'].map(x=>x.replace(/[ıİ]/g,'i').replace(/[_ -]/g,''));
-         let index=headers.findIndex(h=>candidates.includes(h));
-         if(index>=0) values=rows.slice(1).map(r=>String(r[index]||'').trim().replace(/^"|"$/g,'')).filter(x=>/^\\d{1,12}$/.test(x));
+         const normalize=s=>String(s||'').trim().replace(/^"|"$/g,'').toLocaleLowerCase('tr-TR').replace(/[ıİ]/g,'i').replace(/[_ -]/g,'');
+         const headers=rows[0].map(normalize);
+         const candidates=['kazanan_numara','kazanan numara','numaralar','numara','number','winningnumber','biletno'].map(normalize);
+         const index=headers.findIndex(h=>candidates.includes(h));
+         if(index>=0) values=rows.slice(1).map(r=>String(r[index]||'').trim().replace(/^"|"$/g,'')).filter(x=>/^\d{1,12}$/.test(x));
        }
        if(!values.length) values=parse(content);
        if(!values.length)throw new Error('CSV içinde okunabilir numara bulunamadı. Numara sütununu kontrol et.');
-       $('raw').value=values.join('\\n');
+       $('raw').value=values.join('\n');
        analyze();
-       $('message').textContent=file.name+' başarıyla yüklendi: '+values.length+' numara okundu ve analiz edildi.';
+       $('message').textContent=file.name+' başarıyla yüklendi: '+values.length+' numara okundu. Analiz tamamlandı.';
      }catch(err){
        $('message').textContent='CSV yükleme hatası: '+(err&&err.message?err.message:String(err));
      }
