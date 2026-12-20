@@ -83,13 +83,13 @@
    if(!data.length)throw new Error('CSV içinde 6 veya 7 haneli kazanan numara bulunamadı.');
    if(categoryI>=0){
      const explicit=data.filter(x=>normHeader(x.category).includes('buyukikramiye'));
-     if(explicit.length)return explicit.flatMap(x=>x.numbers);
+     if(explicit.length)return explicit.sort((a,b)=>a.date.localeCompare(b.date)).flatMap(x=>x.numbers);
    }
    if(dateI>=0){
      const grouped=new Map();
      data.forEach(x=>{const k=x.date||'tarihsiz';if(!grouped.has(k))grouped.set(k,[]);grouped.get(k).push(x);});
      const selected=[];
-     for(const group of grouped.values()){
+     for(const [,group] of [...grouped.entries()].sort((a,b)=>a[0].localeCompare(b[0]))){
        const max=Math.max(...group.map(x=>x.amount));
        const winners=max>0?group.filter(x=>x.amount===max):group;
        winners.forEach(x=>selected.push(...x.numbers));
@@ -124,28 +124,29 @@
    const rows=parse($('raw').value);
    if(!rows.length){draws=[];$('message').textContent='Analiz edilecek büyük ikramiye numarası bulunamadı. Yalnızca 6 veya 7 haneli numaralar kabul edilir.';return}
    const lenCount={};rows.forEach(x=>lenCount[x.length]=(lenCount[x.length]||0)+1);
-   const pool=Object.entries(lenCount);const mainLen=Number(pool.sort((a,b)=>b[1]-a[1]||Number(b[0])-Number(a[0]))[0][0]);
+   const mainLen=Number(rows[rows.length-1].length);
    const ignored=rows.filter(x=>x.length!==mainLen);
    draws=rows.filter(x=>x.length===mainLen);
-   const freq=counts(draws), nums={};draws.forEach(n=>nums[n]=(nums[n]||0)+1);
+   const freq=counts(rows), nums={};rows.forEach(n=>nums[n]=(nums[n]||0)+1);
    const ranked=Object.entries(nums).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
-   const totals=draws.map(n=>[...n].reduce((s,d)=>s+ +d,0));
-   const even=draws.reduce((s,n)=>s+[...n].filter(d=>+d%2===0).length,0)/(draws.length*mainLen)*100;
-   $('drawCount').textContent=fmt(draws.length);$('uniqueCount').textContent=fmt(Object.keys(nums).length);$('digits').textContent=mainLen+' hane';
-   $('message').textContent=draws.length+' adet '+mainLen+' haneli numara analiz edildi. '+ignored.length+' farklı uzunluktaki satır ana analiz dışında bırakıldı. Yalnızca büyük ikramiye kayıtları analiz edilir.';
+   const totals=rows.map(n=>[...n].reduce((sum,d)=>sum+ +d,0));
+   const digitTotal=rows.reduce((sum,n)=>sum+n.length,0);
+   const even=rows.reduce((sum,n)=>sum+[...n].filter(d=>+d%2===0).length,0)/(digitTotal||1)*100;
+   $('drawCount').textContent=fmt(rows.length);$('uniqueCount').textContent=fmt(Object.keys(nums).length);$('digits').textContent=mainLen+' hane (son dönem)';
+   $('message').textContent=rows.length+' büyük ikramiye kaydı yüklendi. Genel istatistikler tüm kayıtları içerir; tahmin ve geriye dönük test son dönemle aynı '+mainLen+' haneli '+draws.length+' kayıtla çalışır. '+ignored.length+' eski/farklı uzunluktaki kayıt genel analizde korunmuştur.';
    $('digitBars').innerHTML=bars(freq);
    $('topNumbers').innerHTML=ranked.length?'<div class="numberlist">'+ranked.slice(0,10).map(([n,c])=>'<span class="pill">'+n+' <b>×'+c+'</b></span>').join('')+'</div>':'<div class="empty">Tekil numara yok.</div>';
-   const mean=totals.reduce((a,b)=>a+b,0)/totals.length, min=Math.min(...totals), maxSum=Math.max(...totals), mostDigit=freq.indexOf(Math.max(...freq));
+   const mean=totals.reduce((a,b)=>a+b,0)/totals.length,min=Math.min(...totals),maxSum=Math.max(...totals),mostDigit=freq.indexOf(Math.max(...freq));
    $('summary').innerHTML='<div class="stats" style="grid-template-columns:repeat(2,1fr);margin:0"><div class="stat"><span>En sık rakam</span><strong>'+mostDigit+'</strong></div><div class="stat"><span>Ortalama rakam toplamı</span><strong>'+mean.toFixed(1)+'</strong></div><div class="stat"><span>En düşük toplam</span><strong>'+min+'</strong></div><div class="stat"><span>En yüksek toplam</span><strong>'+maxSum+'</strong></div></div>';
    $('distribution').innerHTML='<div class="stats" style="grid-template-columns:repeat(3,1fr);margin:0"><div class="stat"><span>Tek rakam oranı</span><strong>'+(100-even).toFixed(1)+'%</strong></div><div class="stat"><span>Çift rakam oranı</span><strong>'+even.toFixed(1)+'%</strong></div><div class="stat"><span>Ortalama hane toplamı</span><strong>'+mean.toFixed(2)+'</strong></div></div><p class="help">Bu oranlar geçmiş veriyi özetler; gelecek çekilişin dağılımını öngörmez.</p>';
-   const periods=[10,50,100].filter(k=>draws.length>=k);
-   $('periods').innerHTML=periods.length?periods.map(k=>{const p=counts(draws.slice(-k));const total=p.reduce((a,b)=>a+b,0);const top=p.indexOf(Math.max(...p));return '<div style="margin:12px 0"><div class="sectionhead"><b>Son '+k+' çekiliş</b><span class="help">En sık rakam: '+top+' · '+(p[top]/total*100).toFixed(1)+'%</span></div>'+bars(p)+'</div>'}).join(''):'<div class="empty">Son 10, 50 veya 100 çekiliş karşılaştırması için daha fazla kayıt yükle.</div>';
+   const periods=[10,50,100].filter(k=>rows.length>=k);
+   $('periods').innerHTML=periods.length?periods.map(k=>{const p=counts(rows.slice(-k));const total=p.reduce((a,b)=>a+b,0);const top=p.indexOf(Math.max(...p));return '<div style="margin:12px 0"><div class="sectionhead"><b>Son '+k+' çekiliş</b><span class="help">En sık rakam: '+top+' · '+(p[top]/total*100).toFixed(1)+'%</span></div>'+bars(p)+'</div>'}).join(''):'<div class="empty">Son 10, 50 veya 100 çekiliş karşılaştırması için daha fazla kayıt yükle.</div>';
    const pos=Array.from({length:mainLen},()=>Array(10).fill(0));
-   draws.forEach(n=>[...n].forEach((d,i)=>pos[i][+d]++));
-   $('positions').innerHTML=pos.map((p,i)=>'<div style="margin:10px 0"><b style="font-size:12px">Hane '+(i+1)+'</b>'+bars(p)+'</div>').join('');
-   const duplicates=draws.length-Object.keys(nums).length;
-   $('quality').innerHTML='<div class="stats" style="grid-template-columns:repeat(3,1fr);margin:0"><div class="stat"><span>Geçerli kayıt</span><strong>'+draws.length+'</strong></div><div class="stat"><span>Tekrarlanan satır</span><strong>'+duplicates+'</strong></div><div class="stat"><span>Uzunluğu farklı</span><strong>'+ignored.length+'</strong></div></div><p class="help">Tekrarlanan satırlar otomatik silinmez. Gerçek çekilişlerde aynı numaranın tekrar durumu ve kaynak verinin doğruluğu ayrıca kontrol edilmelidir.</p>';
-   $('length').value=mainLen;$('generate').disabled=false;$('generated').innerHTML='';$('predict').disabled=false;$('backtest').disabled=false;$('backtestResults').innerHTML='<div class="empty">Analiz tamamlandı. Geriye dönük test başlatılabilir.</div>';$('backtestInfo').textContent='Walk-forward test için hazır. Kayıtların eskiden yeniye sıralı olduğundan emin ol.';$('predictions').innerHTML='<div class="empty">Analiz tamamlandı. Tahmin oluştur butonuna bas.</div>';$('predictInfo').textContent=draws.length+' çekiliş üzerinden hane frekansları hesaplandı.';
+   rows.forEach(n=>{const offset=mainLen-n.length;[...n].slice(-mainLen).forEach((d,i)=>{const p=i+Math.max(0,offset);if(pos[p])pos[p][+d]++;});});
+   $('positions').innerHTML=pos.map((p,i)=>'<div style="margin:10px 0"><b style="font-size:12px">Sağdan '+(mainLen-i)+'. hane</b>'+bars(p)+'</div>').join('');
+   const duplicates=rows.length-Object.keys(nums).length;
+   $('quality').innerHTML='<div class="stats" style="grid-template-columns:repeat(3,1fr);margin:0"><div class="stat"><span>Geçerli büyük ikramiye</span><strong>'+rows.length+'</strong></div><div class="stat"><span>Tekrarlanan satır</span><strong>'+duplicates+'</strong></div><div class="stat"><span>Farklı hane uzunluğu</span><strong>'+ignored.length+'</strong></div></div><p class="help">Tekrarlanan satırlar otomatik silinmez. 6 ve 7 haneli dönemler genel frekanslarda birlikte; model testinde yalnızca son dönemin uzunluğunda değerlendirilir.</p>';
+   $('length').value=mainLen;$('generate').disabled=false;$('generated').innerHTML='';$('predict').disabled=draws.length===0;$('backtest').disabled=draws.length<40;$('backtestResults').innerHTML='<div class="empty">Analiz tamamlandı. Geriye dönük test başlatılabilir.</div>';$('backtestInfo').textContent='Model '+draws.length+' adet '+mainLen+' haneli son dönem kaydıyla hazır; test için en az 40 kayıt gerekir.';$('predictions').innerHTML='<div class="empty">Analiz tamamlandı. Tahmin oluştur butonuna bas.</div>';$('predictInfo').textContent=draws.length+' son dönem çekilişi üzerinden hane frekansları hesaplandı.';
  }
 
  function backtest(){
