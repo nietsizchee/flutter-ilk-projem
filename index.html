@@ -85,7 +85,7 @@
    const testCount=Math.min(200,Math.max(20,Math.floor(n*0.2)));
    const start=n-testCount;
    if(start<30){$('backtestInfo').textContent='Test öncesinde en az 30 eğitim kaydı kalmalı. Daha fazla geçmiş sonuç yükle.';return;}
-   let modelLoss=0,baseLoss=0,modelHits=0,baseHits=0,total=0,exact=0;
+   let modelLoss=0,baseLoss=0,modelHits=0,total=0,exact=0;
    const perPos=Array.from({length:len},()=>({hits:0,loss:0,count:0}));
    for(let t=start;t<n;t++){
      const history=draws.slice(0,t), recent=history.slice(-50);
@@ -101,7 +101,6 @@
        modelLoss-=Math.log(p);baseLoss-=Math.log(0.1);
        perPos[i].loss-=Math.log(p);perPos[i].count++;
        if(pred===d){modelHits++;perPos[i].hits++;}else exactMatch=false;
-       if(d===Math.floor(Math.random()*10))baseHits++;
        total++;
      });
      if(exactMatch)exact++;
