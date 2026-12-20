@@ -209,9 +209,69 @@
  $('file').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;$('raw').value=await f.text();$('message').textContent=f.name+' yüklendi. Analiz etmeye hazır.';});
  $('clear').addEventListener('click',()=>{$('raw').value='';draws=[];['drawCount','uniqueCount','digits'].forEach(x=>$(x).textContent='—');['summary','digitBars','topNumbers','distribution','periods','positions','quality'].forEach(x=>$(x).innerHTML='<div class="empty">Veri bekleniyor.</div>');$('generated').innerHTML='';$('generate').disabled=true;$('predict').disabled=true;$('backtest').disabled=true;$('backtestResults').innerHTML='<div class="empty">Veri bekleniyor.</div>';$('backtestInfo').textContent='Önce veriyi analiz et.';$('predictions').innerHTML='<div class="empty">Veri bekleniyor.</div>';$('predictInfo').textContent='Önce geçmiş sonuçları yükleyip analiz et.';$('theoryOdds').textContent='—';$('modelOdds').textContent='—';$('message').textContent='Veri temizlendi.';});
  $('sample').addEventListener('click',()=>{const blob=new Blob(['numara\n0000000\n'],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='milli-piyango-veri-sablonu.csv';a.click();URL.revokeObjectURL(a.href);});
- // Load the archive automatically on page open.
- loadHistoricalData();
+ // Otomatik yükleme, aşağıdaki bağımsız güvenli başlatıcı tarafından yapılır.
  $('generate').addEventListener('click',()=>{const len=Math.max(1,Math.min(12,+$('length').value||7)),qty=Math.max(1,Math.min(20,+$('quantity').value||5));const out=new Set();while(out.size<qty){let n='';for(let i=0;i<len;i++)n+=Math.floor(Math.random()*10);out.add(n)}$('generated').innerHTML=[...out].map(n=>'<span class="pill">'+n+'</span>').join('');});
 })();
 </script>
+
+<script>
+(function(){
+  const button=document.getElementById('autoLoad');
+  const message=document.getElementById('message');
+  const raw=document.getElementById('raw');
+  if(!button||!message||!raw)return;
+  async function importArchive(){
+    button.disabled=true;
+    button.textContent='VERİLER ALINIYOR…';
+    message.textContent='Arşive bağlanılıyor…';
+    try{
+      const url='https://www.lotobak.com.tr/veri/indir/milli-piyango.csv?nocache='+Date.now();
+      const response=await fetch(url,{cache:'no-store',mode:'cors'});
+      if(!response.ok)throw new Error('HTTP '+response.status);
+      const csv=await response.text();
+      const lines=csv.replace(/^\uFEFF/,'').split(/\r?\n/).filter(Boolean);
+      if(lines.length<2)throw new Error('CSV dosyası boş veya okunamadı');
+      function split(line){
+        const out=[];let value='',quoted=false;
+        for(let i=0;i<line.length;i++){
+          const ch=line[i];
+          if(ch==='"'&&quoted&&line[i+1]==='"'){value+='"';i++;}
+          else if(ch==='"')quoted=!quoted;
+          else if(ch===','&&!quoted){out.push(value.trim());value='';}
+          else value+=ch;
+        }
+        out.push(value.trim());return out;
+      }
+      const head=split(lines[0]).map(x=>x.replace(/^"|"$/g,'').toLocaleLowerCase('tr-TR'));
+      const di=head.indexOf('tarih'),ni=head.indexOf('numaralar');
+      if(di<0||ni<0)throw new Error('CSV başlıkları tanınmadı: '+head.join(', '));
+      const groups={};
+      for(const line of lines.slice(1)){
+        const row=split(line),date=row[di],nums=row[ni];
+        if(!date||!nums)continue;
+        (groups[date]||(groups[date]=[])).push(...(nums.match(/\d+/g)||[]));
+      }
+      const result=[];
+      Object.keys(groups).sort().forEach(date=>{
+        const nums=[...new Set(groups[date].filter(x=>/^\d{3,9}$/.test(x)))];
+        if(!nums.length)return;
+        const max=Math.max(...nums.map(x=>x.length));
+        result.push(...nums.filter(x=>x.length===max));
+      });
+      if(!result.length)throw new Error('Tam bilet numarası bulunamadı');
+      raw.value=result.join('\n');
+      const analyzeButton=document.getElementById('analyze');
+      if(analyzeButton)analyzeButton.click();
+      message.textContent='Otomatik yüklendi: '+result.length+' numara. Kaynak: Lotobak açık veri arşivi.';
+      button.textContent='VERİLERİ YENİLE';
+    }catch(error){
+      message.textContent='Otomatik yükleme hatası: '+(error&&error.message?error.message:String(error))+'. Bağlantı engellenmiş olabilir.';
+      button.textContent='TEKRAR DENE';
+    }finally{button.disabled=false;}
+  }
+  button.addEventListener('click',function(event){event.preventDefault();event.stopImmediatePropagation();importArchive();},true);
+  importArchive();
+})();
+</script>
+
 </body></html>
