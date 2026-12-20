@@ -44,6 +44,8 @@
 <script>
 (() => {
  const $=id=>document.getElementById(id);
+ window.addEventListener('error',e=>{const m=$('message');if(m)m.textContent='Sayfa kod hatası: '+(e.message||'Bilinmeyen JavaScript hatası');});
+ window.addEventListener('unhandledrejection',e=>{const m=$('message');if(m)m.textContent='İşlem hatası: '+(e.reason&&e.reason.message?e.reason.message:String(e.reason));});
  let draws=[];
  const cleanLine=s=>String(s||'').trim().replace(/^["']|["']$/g,'').replace(/^\uFEFF/,'');
 
@@ -64,36 +66,42 @@
    return rows;
  }
  async function loadHistoricalData(){
-   const btn=$('autoLoad');btn.disabled=true;btn.textContent='VERİLER ALINIYOR…';
-   $('message').textContent='Açık veri arşivine bağlanılıyor. İlk yükleme birkaç saniye sürebilir.';
+   const btn=$('autoLoad');
+   btn.disabled=true;
+   btn.textContent='BAĞLANTI KURULUYOR…';
+   $('message').textContent='Otomatik yükleme başlatıldı. Lotobak arşivinden veri isteniyor…';
    try{
-     const response=await fetch(DATA_URL,{cache:'no-store'});
+     const response=await fetch(DATA_URL+'?t='+Date.now(),{method:'GET',mode:'cors',cache:'no-store'});
      if(!response.ok)throw new Error('Veri kaynağı HTTP '+response.status+' yanıtı verdi.');
-     const rows=parseCsvRows(await response.text());
-     if(rows.length<2)throw new Error('Kaynak dosyada okunabilir kayıt bulunamadı.');
-     const headers=rows[0].map(x=>x.replace(/^\uFEFF/,'').trim().toLocaleLowerCase('tr-TR'));
+     const csv=await response.text();
+     if(!csv || csv.length<100)throw new Error('Kaynak boş veya eksik yanıt döndürdü.');
+     const rows=parseCsvRows(csv);
+     if(rows.length<2)throw new Error('CSV satırları okunamadı. İlk satır: '+csv.slice(0,100));
+     const headers=rows[0].map(x=>x.replace(/^\\uFEFF/,'').trim().replace(/^"|"$/g,'').toLocaleLowerCase('tr-TR'));
      const dateIndex=headers.indexOf('tarih'),numbersIndex=headers.indexOf('numaralar');
-     if(dateIndex<0||numbersIndex<0)throw new Error('CSV biçimi beklenen tarih/numaralar sütunlarını içermiyor.');
+     if(dateIndex<0||numbersIndex<0)throw new Error('Beklenen sütunlar bulunamadı. Okunan başlıklar: '+headers.join(', '));
      const grouped=new Map();
      for(const row of rows.slice(1)){
        const date=(row[dateIndex]||'').trim(),raw=(row[numbersIndex]||'').trim();
        if(!date||!raw)continue;
        if(!grouped.has(date))grouped.set(date,[]);
-       grouped.get(date).push(...(raw.match(/\d+/g)||[]));
+       grouped.get(date).push(...(raw.match(/\\d+/g)||[]));
      }
      const all=[];let datesUsed=0;
      for(const date of [...grouped.keys()].sort()){
-       const values=[...new Set(grouped.get(date).filter(x=>/^\d{3,9}$/.test(x)))];
+       const values=[...new Set(grouped.get(date).filter(x=>/^\\d{3,9}$/.test(x)))];
        if(!values.length)continue;
        const maxLen=Math.max(...values.map(x=>x.length));
        all.push(...values.filter(x=>x.length===maxLen));datesUsed++;
      }
-     if(!all.length)throw new Error('Kaynak dosyada analiz edilebilir tam bilet numarası bulunamadı.');
-     $('raw').value=all.join('\n');analyze();
+     if(!all.length)throw new Error('CSV indirildi ancak tam bilet numarası çıkarılamadı. Sütun: numaralar.');
+     $('raw').value=all.join('\\n');
+     analyze();
      $('message').textContent='Otomatik yüklendi: '+fmt(all.length)+' tam bilet numarası / '+fmt(datesUsed)+' çekiliş tarihi. Kaynak: Lotobak açık veri arşivi.';
      btn.textContent='VERİLERİ YENİLE';
    }catch(err){
-     $('message').textContent='Otomatik yükleme başarısız: '+err.message+' Daha sonra tekrar deneyebilir veya CSV içe aktarabilirsin.';
+     const reason=err && err.message ? err.message : String(err);
+     $('message').textContent='Yükleme hatası: '+reason+'. Bu cihazın tarayıcısı veri kaynağına erişemedi. Hata metnini bana gönder.';
      btn.textContent='TEKRAR DENE';
    }finally{btn.disabled=false;}
  }
