@@ -34,7 +34,7 @@
     <section class="panel"><h2>Dönem karşılaştırması</h2><p class="sub">Veri sırası eskiden yeniye olmalıdır. Son dönemlerin rakam dağılımını karşılaştır.</p><div id="periods" class="empty">Veri yüklendiğinde gösterilecek.</div></section>
     <section class="panel"><h2>Hane bazlı dağılım</h2><p class="sub">Her basamaktaki rakamların görülme sıklığı.</p><div id="positions" class="empty">Veri yüklendiğinde gösterilecek.</div></section>
     <section class="panel full"><h2>Veri kalite kontrolü</h2><p class="sub">Yüklenen listenin tekrar ve biçim kontrolleri.</p><div id="quality" class="empty">Veri yüklendiğinde gösterilecek.</div></section>
-    <section class="panel full"><div class="sectionhead"><div><h2>Analiz tabanlı tahmin adayları</h2><p class="sub">Geçmiş genel dağılımı ve son 50 çekilişin hane frekanslarını birlikte değerlendirir.</p></div><button class="btn" id="predict" disabled>TAHMİN OLUŞTUR</button></div><div class="help" id="predictInfo">Önce geçmiş sonuçları yükleyip analiz et.</div><div id="predictions" class="empty" style="margin-top:12px">Tahmin adayları burada listelenecek.</div><p class="help">Puan, yalnızca modelin geçmiş veriye uyumunu gösterir; kazanma olasılığı değildir. Her geçerli numaranın çekilişteki gerçek şansı eşittir.</p></section>
+    <section class="panel full"><div class="sectionhead"><div><h2>Analiz tabanlı tahmin adayları</h2><p class="sub">Geçmiş genel dağılımı ve son 50 çekilişin hane frekanslarını birlikte değerlendirir.</p></div><button class="btn" id="predict" disabled>TAHMİN OLUŞTUR</button></div><div class="help" id="predictInfo">Önce geçmiş sonuçları yükleyip analiz et.</div><div class="stats" style="grid-template-columns:repeat(2,1fr)"><div class="stat"><span>Teorik tek numara olasılığı*</span><strong id="theoryOdds">—</strong></div><div class="stat"><span>Modelin en yüksek aday tahmini**</span><strong id="modelOdds">—</strong></div></div><div id="predictions" class="empty" style="margin-top:12px">Tahmin adayları burada listelenecek.</div><p class="help">* Her haneli dizinin eşit olasılıkla çekildiği ve tek kazanan numara bulunduğu basitleştirilmiş varsayımda: 1/10ⁿ. **Model değeri, hanelerin bağımsız olduğu varsayımıyla geçmiş frekanslardan hesaplanan deneysel skor/olasılık tahminidir; resmî kazanma ihtimali değildir ve teorik olasılığın yerine geçmez.</p></section>
     <section class="panel full"><div class="sectionhead"><div><h2>Rastgele kombinasyon üretici</h2><p class="sub">Seçilen uzunlukta rastgele numara üretir; istatistiksel avantaj sağlamaz.</p></div><button class="btn secondary" id="generate" disabled>YENİ NUMARALAR ÜRET</button></div><div class="actions" style="margin:12px 0"><input class="field" id="length" type="number" min="1" max="12" value="7" style="max-width:100px"><input class="field" id="quantity" type="number" min="1" max="20" value="5" style="max-width:100px"></div><div id="generated" class="numberlist"><span class="help">Önce analiz için veri yükle.</span></div></section>
   </main>
   <div class="footer">DARK ANALYSIS • Sonuçlar yalnızca yüklediğin veri kümesini temsil eder. Resmî çekiliş sonuçlarıyla doğrulama sorumluluğu kullanıcıya aittir.</div>
@@ -82,26 +82,35 @@
    const recentPos=Array.from({length:len},()=>Array(10).fill(0));
    draws.forEach(n=>[...n].forEach((d,i)=>allPos[i][+d]++));
    recent.forEach(n=>[...n].forEach((d,i)=>recentPos[i][+d]++));
-   const weights=allPos.map((a,i)=>a.map((v,d)=>0.55*((v+1)/(draws.length+10))+0.45*((recentPos[i][d]+1)/(recent.length+10))));
-   const cumulative=weights.map(row=>{let s=0;return row.map(v=>(s+=v)/row.reduce((x,y)=>x+y,0));});
-   const pool=new Map();let attempts=0;
-   while(pool.size<Math.min(300,draws.length*8+100)&&attempts<12000){
-     attempts++;let n='',score=0;
+   // Laplace/Dirichlet smoothing: add-one prior prevents unseen digits receiving zero model weight.
+   const pAll=allPos.map(row=>row.map(v=>(v+1)/(draws.length+10)));
+   const pRecent=recentPos.map(row=>row.map(v=>(v+1)/(recent.length+10)));
+   const probs=pAll.map((row,i)=>row.map((p,d)=>0.55*p+0.45*pRecent[i][d]));
+   const cumulative=probs.map(row=>{let s=0;return row.map(v=>(s+=v));});
+   const pool=new Set();let attempts=0;
+   while(pool.size<Math.min(500,Math.max(100,draws.length*10))&&attempts<30000){
+     attempts++;let n='';
      for(let i=0;i<len;i++){
        const r=Math.random(),row=cumulative[i];let d=row.findIndex(x=>r<=x);if(d<0)d=9;
-       n+=d;score+=Math.log(Math.max(weights[i][d],1e-12));
+       n+=d;
      }
-     if(!pool.has(n))pool.set(n,score);
+     pool.add(n);
    }
-   const ranked=[...pool.entries()].sort((a,b)=>b[1]-a[1]).slice(0,10);
-   const max=ranked[0]?.[1]||0;
-   $('predictions').innerHTML=ranked.length?'<div class="tablewrap"><table><thead><tr><th>#</th><th>Aday numara</th><th>Model uyum puanı</th></tr></thead><tbody>'+ranked.map(([n,s],i)=>'<tr><td>'+(i+1)+'</td><td><b style="font-size:16px;letter-spacing:.08em">'+n+'</b></td><td>'+Math.max(0,Math.min(100,Math.exp(s-max)*100)).toFixed(1)+'/100</td></tr>').join('')+'</tbody></table></div>':'<div class="empty">Aday üretilemedi. Veriyi yeniden analiz et.</div>';
-   $('predictInfo').textContent='Model: %55 tüm geçmiş hane dağılımı + %45 son '+recent.length+' çekiliş. '+ranked.length+' farklı aday üretildi.';
+   const ranked=[...pool].map(n=>{
+     let p=1;[...n].forEach((d,i)=>p*=probs[i][+d]);
+     return {n,p};
+   }).sort((a,b)=>b.p-a.p).slice(0,10);
+   const theoretical=1/Math.pow(10,len);
+   const sci=x=>x.toExponential(3);
+   $('theoryOdds').textContent='1 / '+fmt(Math.pow(10,len));
+   $('modelOdds').textContent=ranked.length?sci(ranked[0].p):'—';
+   $('predictions').innerHTML=ranked.length?'<div class="tablewrap"><table><thead><tr><th>#</th><th>Aday numara</th><th>Model olasılık tahmini**</th><th>Teorik olasılık*</th></tr></thead><tbody>'+ranked.map((x,i)=>'<tr><td>'+(i+1)+'</td><td><b style="font-size:16px;letter-spacing:.08em">'+x.n+'</b></td><td>'+sci(x.p)+'</td><td>'+sci(theoretical)+'</td></tr>').join('')+'</tbody></table></div>':'<div class="empty">Aday üretilemedi. Veriyi yeniden analiz et.</div>';
+   $('predictInfo').textContent='Dirichlet/Laplace (+1) düzeltmeli hane modeli: %55 tüm '+draws.length+' çekiliş + %45 son '+recent.length+' çekiliş. Adaylar, hanelerin bağımsız olduğu varsayımıyla çarpım olasılığına göre sıralandı.';
  }
  $('analyze').addEventListener('click',analyze);
  $('predict').addEventListener('click',predict);
  $('file').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;$('raw').value=await f.text();$('message').textContent=f.name+' yüklendi. Analiz etmeye hazır.';});
- $('clear').addEventListener('click',()=>{$('raw').value='';draws=[];['drawCount','uniqueCount','digits'].forEach(x=>$(x).textContent='—');['summary','digitBars','topNumbers','distribution','periods','positions','quality'].forEach(x=>$(x).innerHTML='<div class="empty">Veri bekleniyor.</div>');$('generated').innerHTML='';$('generate').disabled=true;$('predict').disabled=true;$('predictions').innerHTML='<div class="empty">Veri bekleniyor.</div>';$('predictInfo').textContent='Önce geçmiş sonuçları yükleyip analiz et.';$('message').textContent='Veri temizlendi.';});
+ $('clear').addEventListener('click',()=>{$('raw').value='';draws=[];['drawCount','uniqueCount','digits'].forEach(x=>$(x).textContent='—');['summary','digitBars','topNumbers','distribution','periods','positions','quality'].forEach(x=>$(x).innerHTML='<div class="empty">Veri bekleniyor.</div>');$('generated').innerHTML='';$('generate').disabled=true;$('predict').disabled=true;$('predictions').innerHTML='<div class="empty">Veri bekleniyor.</div>';$('predictInfo').textContent='Önce geçmiş sonuçları yükleyip analiz et.';$('theoryOdds').textContent='—';$('modelOdds').textContent='—';$('message').textContent='Veri temizlendi.';});
  $('sample').addEventListener('click',()=>{const blob=new Blob(['numara\n0000000\n'],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='milli-piyango-veri-sablonu.csv';a.click();URL.revokeObjectURL(a.href);});
  $('generate').addEventListener('click',()=>{const len=Math.max(1,Math.min(12,+$('length').value||7)),qty=Math.max(1,Math.min(20,+$('quantity').value||5));const out=new Set();while(out.size<qty){let n='';for(let i=0;i<len;i++)n+=Math.floor(Math.random()*10);out.add(n)}$('generated').innerHTML=[...out].map(n=>'<span class="pill">'+n+'</span>').join('');});
 })();
