@@ -21,8 +21,8 @@
   <div class="notice"><b>Önemli:</b> Milli Piyango çekilişleri rastgeledir. Geçmişte sık çıkan veya uzun süredir çıkmayan bir numaranın sonraki çekilişte çıkma olasılığı artmaz. Bu araç kazanma garantisi veya güvenilir tahmin sunmaz; yalnızca istatistiksel inceleme yapar.</div>
   <main class="grid">
     <section class="panel"><h2>Veri merkezi</h2><p class="sub">Resmî sonuçlardan hazırladığın CSV dosyasını seç veya numaraları satır satır yapıştır.</p>
-      <div class="actions"><label class="btn" for="file">CSV DOSYASI YÜKLE</label><input id="file" type="file" accept=".csv,.txt" hidden><button class="btn secondary" id="sample">ÖRNEK ŞABLONU İNDİR</button><button class="btn secondary" id="clear">VERİYİ TEMİZLE</button></div>
-      <p class="help">CSV: Her satıra bir kazanan numara yaz. Başlık satırı varsa otomatik atlanır. Rakamlar baştaki sıfırları korumak için metin olarak okunur. Dönem karşılaştırması için kayıtları eskiden yeniye sırala. Resmî arşiv: mpi.gov.tr/winners.</p>
+      <div class="actions"><button class="btn" id="autoLoad">GEÇMİŞ VERİLERİ OTOMATİK YÜKLE</button><label class="btn secondary" for="file">CSV DOSYASI YÜKLE</label><input id="file" type="file" accept=".csv,.txt" hidden><button class="btn secondary" id="sample">ÖRNEK ŞABLONU İNDİR</button><button class="btn secondary" id="clear">VERİYİ TEMİZLE</button></div>
+      <p class="help">Otomatik veri kaynağı: Lotobak açık veri arşivi (resmî çekiliş sayfalarına dayalı, CC BY 4.0). <a href="https://www.lotobak.com.tr/veri/" target="_blank" rel="noopener" style="color:#a0b0ff">Kaynak ve lisans bilgisi</a>. CSV: Her satıra bir kazanan numara yaz. Başlık satırı varsa otomatik atlanır. Rakamlar baştaki sıfırları korumak için metin olarak okunur. Dönem karşılaştırması için kayıtları eskiden yeniye sırala. Resmî arşiv: mpi.gov.tr/winners.</p>
       <textarea class="field" id="raw" placeholder="Örn.&#10;0123456&#10;7654321&#10;1234567"></textarea>
       <div class="actions" style="margin-top:10px"><button class="btn" id="analyze">VERİYİ ANALİZ ET</button></div><div class="help" id="message" aria-live="polite">Henüz veri yüklenmedi. Analiz için geçmiş sonuç ekle.</div>
       <div class="stats"><div class="stat"><span>Çekiliş sayısı</span><strong id="drawCount">—</strong></div><div class="stat"><span>Tekil numara</span><strong id="uniqueCount">—</strong></div><div class="stat"><span>Numara uzunluğu</span><strong id="digits">—</strong></div></div>
@@ -46,6 +46,57 @@
  const $=id=>document.getElementById(id);
  let draws=[];
  const cleanLine=s=>String(s||'').trim().replace(/^["']|["']$/g,'').replace(/^\uFEFF/,'');
+
+ const DATA_URL='https://www.lotobak.com.tr/veri/indir/milli-piyango.csv';
+ function parseCsvRows(text){
+   const first=(text.split(/\\r?\\n/,1)[0]||'');
+   const delimiter=(first.match(/;/g)||[]).length>(first.match(/,/g)||[]).length?';':',';
+   const rows=[];let row=[],cell='',quoted=false;
+   for(let i=0;i<text.length;i++){
+     const ch=text[i];
+     if(ch==='"'&&quoted&&text[i+1]==='"'){cell+='"';i++;}
+     else if(ch==='"')quoted=!quoted;
+     else if(ch===delimiter&&!quoted){row.push(cell);cell='';}
+     else if((ch==='\\n'||ch==='\\r')&&!quoted){if(ch==='\\r'&&text[i+1]==='\\n')i++;row.push(cell);if(row.some(v=>v.trim()))rows.push(row);row=[];cell='';}
+     else cell+=ch;
+   }
+   row.push(cell);if(row.some(v=>v.trim()))rows.push(row);
+   return rows;
+ }
+ async function loadHistoricalData(){
+   const btn=$('autoLoad');btn.disabled=true;btn.textContent='VERİLER ALINIYOR…';
+   $('message').textContent='Açık veri arşivine bağlanılıyor. İlk yükleme birkaç saniye sürebilir.';
+   try{
+     const response=await fetch(DATA_URL,{cache:'no-store'});
+     if(!response.ok)throw new Error('Veri kaynağı HTTP '+response.status+' yanıtı verdi.');
+     const rows=parseCsvRows(await response.text());
+     if(rows.length<2)throw new Error('Kaynak dosyada okunabilir kayıt bulunamadı.');
+     const headers=rows[0].map(x=>x.replace(/^\\uFEFF/,'').trim().toLocaleLowerCase('tr-TR'));
+     const dateIndex=headers.indexOf('tarih'),numbersIndex=headers.indexOf('numaralar');
+     if(dateIndex<0||numbersIndex<0)throw new Error('CSV biçimi beklenen tarih/numaralar sütunlarını içermiyor.');
+     const grouped=new Map();
+     for(const row of rows.slice(1)){
+       const date=(row[dateIndex]||'').trim(),raw=(row[numbersIndex]||'').trim();
+       if(!date||!raw)continue;
+       if(!grouped.has(date))grouped.set(date,[]);
+       grouped.get(date).push(...(raw.match(/\\d+/g)||[]));
+     }
+     const all=[];let datesUsed=0;
+     for(const date of [...grouped.keys()].sort()){
+       const values=[...new Set(grouped.get(date).filter(x=>/^\\d{3,9}$/.test(x)))];
+       if(!values.length)continue;
+       const maxLen=Math.max(...values.map(x=>x.length));
+       all.push(...values.filter(x=>x.length===maxLen));datesUsed++;
+     }
+     if(!all.length)throw new Error('Kaynak dosyada analiz edilebilir tam bilet numarası bulunamadı.');
+     $('raw').value=all.join('\\n');analyze();
+     $('message').textContent='Otomatik yüklendi: '+fmt(all.length)+' tam bilet numarası / '+fmt(datesUsed)+' çekiliş tarihi. Kaynak: Lotobak açık veri arşivi.';
+     btn.textContent='VERİLERİ YENİLE';
+   }catch(err){
+     $('message').textContent='Otomatik yükleme başarısız: '+err.message+' Daha sonra tekrar deneyebilir veya CSV içe aktarabilirsin.';
+     btn.textContent='TEKRAR DENE';
+   }finally{btn.disabled=false;}
+ }
  function parse(text){return text.split(/[\r\n;,\t]+/).map(cleanLine).filter(x=>/^\d{1,12}$/.test(x));}
  function fmt(n){return new Intl.NumberFormat('tr-TR').format(n)}
  function counts(list){const f=Array(10).fill(0);list.forEach(n=>[...n].forEach(d=>f[+d]++));return f}
@@ -143,12 +194,15 @@
    $('predictions').innerHTML=ranked.length?'<div class="tablewrap"><table><thead><tr><th>#</th><th>Aday numara</th><th>Model olasılık tahmini**</th><th>Teorik olasılık*</th></tr></thead><tbody>'+ranked.map((x,i)=>'<tr><td>'+(i+1)+'</td><td><b style="font-size:16px;letter-spacing:.08em">'+x.n+'</b></td><td>'+sci(x.p)+'</td><td>'+sci(theoretical)+'</td></tr>').join('')+'</tbody></table></div>':'<div class="empty">Aday üretilemedi. Veriyi yeniden analiz et.</div>';
    $('predictInfo').textContent='Dirichlet/Laplace (+1) düzeltmeli hane modeli: %55 tüm '+draws.length+' çekiliş + %45 son '+recent.length+' çekiliş. Adaylar, hanelerin bağımsız olduğu varsayımıyla çarpım olasılığına göre sıralandı.';
  }
+ $('autoLoad').addEventListener('click',loadHistoricalData);
  $('analyze').addEventListener('click',analyze);
  $('predict').addEventListener('click',predict);
  $('backtest').addEventListener('click',backtest);
  $('file').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;$('raw').value=await f.text();$('message').textContent=f.name+' yüklendi. Analiz etmeye hazır.';});
  $('clear').addEventListener('click',()=>{$('raw').value='';draws=[];['drawCount','uniqueCount','digits'].forEach(x=>$(x).textContent='—');['summary','digitBars','topNumbers','distribution','periods','positions','quality'].forEach(x=>$(x).innerHTML='<div class="empty">Veri bekleniyor.</div>');$('generated').innerHTML='';$('generate').disabled=true;$('predict').disabled=true;$('backtest').disabled=true;$('backtestResults').innerHTML='<div class="empty">Veri bekleniyor.</div>';$('backtestInfo').textContent='Önce veriyi analiz et.';$('predictions').innerHTML='<div class="empty">Veri bekleniyor.</div>';$('predictInfo').textContent='Önce geçmiş sonuçları yükleyip analiz et.';$('theoryOdds').textContent='—';$('modelOdds').textContent='—';$('message').textContent='Veri temizlendi.';});
  $('sample').addEventListener('click',()=>{const blob=new Blob(['numara\n0000000\n'],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='milli-piyango-veri-sablonu.csv';a.click();URL.revokeObjectURL(a.href);});
+ // Load the archive automatically on page open.
+ loadHistoricalData();
  $('generate').addEventListener('click',()=>{const len=Math.max(1,Math.min(12,+$('length').value||7)),qty=Math.max(1,Math.min(20,+$('quantity').value||5));const out=new Set();while(out.size<qty){let n='';for(let i=0;i<len;i++)n+=Math.floor(Math.random()*10);out.add(n)}$('generated').innerHTML=[...out].map(n=>'<span class="pill">'+n+'</span>').join('');});
 })();
 </script>
