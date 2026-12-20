@@ -35,6 +35,8 @@
     <section class="panel"><h2>Hane bazlı dağılım</h2><p class="sub">Her basamaktaki rakamların görülme sıklığı.</p><div id="positions" class="empty">Veri yüklendiğinde gösterilecek.</div></section>
     <section class="panel full"><h2>Veri kalite kontrolü</h2><p class="sub">Yüklenen listenin tekrar ve biçim kontrolleri.</p><div id="quality" class="empty">Veri yüklendiğinde gösterilecek.</div></section>
     <section class="panel full"><div class="sectionhead"><div><h2>Analiz tabanlı tahmin adayları</h2><p class="sub">Geçmiş genel dağılımı ve son 50 çekilişin hane frekanslarını birlikte değerlendirir.</p></div><button class="btn" id="predict" disabled>TAHMİN OLUŞTUR</button></div><div class="help" id="predictInfo">Önce geçmiş sonuçları yükleyip analiz et.</div><div class="stats" style="grid-template-columns:repeat(2,1fr)"><div class="stat"><span>Teorik tek numara olasılığı*</span><strong id="theoryOdds">—</strong></div><div class="stat"><span>Modelin en yüksek aday tahmini**</span><strong id="modelOdds">—</strong></div></div><div id="predictions" class="empty" style="margin-top:12px">Tahmin adayları burada listelenecek.</div><p class="help">* Her haneli dizinin eşit olasılıkla çekildiği ve tek kazanan numara bulunduğu basitleştirilmiş varsayımda: 1/10ⁿ. **Model değeri, hanelerin bağımsız olduğu varsayımıyla geçmiş frekanslardan hesaplanan deneysel skor/olasılık tahminidir; resmî kazanma ihtimali değildir ve teorik olasılığın yerine geçmez.</p></section>
+
+    <section class="panel full"><div class="sectionhead"><div><h2>Geçmiş veri üzerinde model testi</h2><p class="sub">Walk-forward backtest: Her çekiliş yalnızca kendisinden önceki sonuçlarla değerlendirilir.</p></div><button class="btn secondary" id="backtest" disabled>GERİYE DÖNÜK TEST ET</button></div><div class="help" id="backtestInfo">Önce veriyi analiz et. En az 40 kayıt gerekir; liste eskiden yeniye sıralanmış olmalıdır.</div><div id="backtestResults" class="empty" style="margin-top:12px">Test sonuçları burada gösterilecek.</div><p class="help">Test, her hanede modelin verdiği olasılığın gerçekleşen rakama ne kadar yakın olduğunu ölçer. Log-loss değeri ne kadar düşükse o kadar iyidir. Referans model her rakama %10 olasılık verir; rastgele doğru hane oranı %10'dur. Geçmiş test sonucu gelecek çekilişlerde avantaj veya kazanç garantisi değildir.</p></section>
     <section class="panel full"><div class="sectionhead"><div><h2>Rastgele kombinasyon üretici</h2><p class="sub">Seçilen uzunlukta rastgele numara üretir; istatistiksel avantaj sağlamaz.</p></div><button class="btn secondary" id="generate" disabled>YENİ NUMARALAR ÜRET</button></div><div class="actions" style="margin:12px 0"><input class="field" id="length" type="number" min="1" max="12" value="7" style="max-width:100px"><input class="field" id="quantity" type="number" min="1" max="20" value="5" style="max-width:100px"></div><div id="generated" class="numberlist"><span class="help">Önce analiz için veri yükle.</span></div></section>
   </main>
   <div class="footer">DARK ANALYSIS • Sonuçlar yalnızca yüklediğin veri kümesini temsil eder. Resmî çekiliş sonuçlarıyla doğrulama sorumluluğu kullanıcıya aittir.</div>
@@ -73,7 +75,42 @@
    $('positions').innerHTML=pos.map((p,i)=>'<div style="margin:10px 0"><b style="font-size:12px">Hane '+(i+1)+'</b>'+bars(p)+'</div>').join('');
    const duplicates=draws.length-Object.keys(nums).length;
    $('quality').innerHTML='<div class="stats" style="grid-template-columns:repeat(3,1fr);margin:0"><div class="stat"><span>Geçerli kayıt</span><strong>'+draws.length+'</strong></div><div class="stat"><span>Tekrarlanan satır</span><strong>'+duplicates+'</strong></div><div class="stat"><span>Uzunluğu farklı</span><strong>'+ignored.length+'</strong></div></div><p class="help">Tekrarlanan satırlar otomatik silinmez. Gerçek çekilişlerde aynı numaranın tekrar durumu ve kaynak verinin doğruluğu ayrıca kontrol edilmelidir.</p>';
-   $('length').value=mainLen;$('generate').disabled=false;$('generated').innerHTML='';$('predict').disabled=false;$('predictions').innerHTML='<div class="empty">Analiz tamamlandı. Tahmin oluştur butonuna bas.</div>';$('predictInfo').textContent=draws.length+' çekiliş üzerinden hane frekansları hesaplandı.';
+   $('length').value=mainLen;$('generate').disabled=false;$('generated').innerHTML='';$('predict').disabled=false;$('backtest').disabled=false;$('backtestResults').innerHTML='<div class="empty">Analiz tamamlandı. Geriye dönük test başlatılabilir.</div>';$('backtestInfo').textContent='Walk-forward test için hazır. Kayıtların eskiden yeniye sıralı olduğundan emin ol.';$('predictions').innerHTML='<div class="empty">Analiz tamamlandı. Tahmin oluştur butonuna bas.</div>';$('predictInfo').textContent=draws.length+' çekiliş üzerinden hane frekansları hesaplandı.';
+ }
+
+ function backtest(){
+   const n=draws.length;
+   if(n<40){$('backtestInfo').textContent='Güvenilir bir yürüyen test için en az 40 kayıt gerekli. Şu an: '+n+'.';return;}
+   const len=draws[0].length;
+   const testCount=Math.min(200,Math.max(20,Math.floor(n*0.2)));
+   const start=n-testCount;
+   if(start<30){$('backtestInfo').textContent='Test öncesinde en az 30 eğitim kaydı kalmalı. Daha fazla geçmiş sonuç yükle.';return;}
+   let modelLoss=0,baseLoss=0,modelHits=0,baseHits=0,total=0,exact=0;
+   const perPos=Array.from({length:len},()=>({hits:0,loss:0,count:0}));
+   for(let t=start;t<n;t++){
+     const history=draws.slice(0,t), recent=history.slice(-50);
+     const all=Array.from({length:len},()=>Array(10).fill(0));
+     const rec=Array.from({length:len},()=>Array(10).fill(0));
+     history.forEach(x=>[...x].forEach((d,i)=>all[i][+d]++));
+     recent.forEach(x=>[...x].forEach((d,i)=>rec[i][+d]++));
+     const probabilities=all.map((row,i)=>row.map((v,d)=>0.55*((v+1)/(history.length+10))+0.45*((rec[i][d]+1)/(recent.length+10))));
+     const actual=draws[t];let exactMatch=true;
+     [...actual].forEach((digit,i)=>{
+       const d=+digit, row=probabilities[i], max=Math.max(...row), pred=row.indexOf(max);
+       const p=Math.max(row[d],1e-15);
+       modelLoss-=Math.log(p);baseLoss-=Math.log(0.1);
+       perPos[i].loss-=Math.log(p);perPos[i].count++;
+       if(pred===d){modelHits++;perPos[i].hits++;}else exactMatch=false;
+       if(d===Math.floor(Math.random()*10))baseHits++;
+       total++;
+     });
+     if(exactMatch)exact++;
+   }
+   const avgModel=modelLoss/total,avgBase=baseLoss/total,hitRate=modelHits/total*100,baseRate=10;
+   const improvement=(1-avgModel/avgBase)*100;
+   const fmtPct=x=>x.toFixed(2)+'%';
+   $('backtestInfo').textContent='Son '+testCount+' kayıt test edildi; her kayıt için yalnızca önceki çekilişler eğitimde kullanıldı. Eğitim başlangıcı: '+start+' kayıt.';
+   $('backtestResults').innerHTML='<div class="stats" style="grid-template-columns:repeat(2,1fr);margin:0 0 14px"><div class="stat"><span>Model ortalama log-loss</span><strong>'+avgModel.toFixed(4)+'</strong></div><div class="stat"><span>Eşit olasılıklı referans log-loss</span><strong>'+avgBase.toFixed(4)+'</strong></div><div class="stat"><span>Model hane isabeti</span><strong>'+fmtPct(hitRate)+'</strong></div><div class="stat"><span>Rastgele referans</span><strong>10.00%</strong></div></div><p class="help">Log-loss farkı: '+(improvement>=0?'+':'')+improvement.toFixed(2)+'% (pozitif değer test döneminde daha düşük kayıp demektir). Tam numara isabeti: '+exact+' / '+testCount+'; bu metrik çok düşük olasılıklı olduğundan tek başına model kalitesi ölçütü değildir.</p><div class="tablewrap"><table><thead><tr><th>Hane</th><th>Model doğru tahmin</th><th>Ortalama log-loss</th></tr></thead><tbody>'+perPos.map((p,i)=>'<tr><td>'+(i+1)+'</td><td>'+fmtPct(p.hits/p.count*100)+'</td><td>'+(p.loss/p.count).toFixed(4)+'</td></tr>').join('')+'</tbody></table></div><p class="help">Not: Rastgele referansın beklenen hane isabeti %10'dur; gerçekleşen rastgele isabet bu değerden sapabilir. Test sonuçları veri sırasının ve kaynak doğruluğunun doğru olmasına bağlıdır.</p>';
  }
  function predict(){
    if(!draws.length)return;
@@ -109,8 +146,9 @@
  }
  $('analyze').addEventListener('click',analyze);
  $('predict').addEventListener('click',predict);
+ $('backtest').addEventListener('click',backtest);
  $('file').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;$('raw').value=await f.text();$('message').textContent=f.name+' yüklendi. Analiz etmeye hazır.';});
- $('clear').addEventListener('click',()=>{$('raw').value='';draws=[];['drawCount','uniqueCount','digits'].forEach(x=>$(x).textContent='—');['summary','digitBars','topNumbers','distribution','periods','positions','quality'].forEach(x=>$(x).innerHTML='<div class="empty">Veri bekleniyor.</div>');$('generated').innerHTML='';$('generate').disabled=true;$('predict').disabled=true;$('predictions').innerHTML='<div class="empty">Veri bekleniyor.</div>';$('predictInfo').textContent='Önce geçmiş sonuçları yükleyip analiz et.';$('theoryOdds').textContent='—';$('modelOdds').textContent='—';$('message').textContent='Veri temizlendi.';});
+ $('clear').addEventListener('click',()=>{$('raw').value='';draws=[];['drawCount','uniqueCount','digits'].forEach(x=>$(x).textContent='—');['summary','digitBars','topNumbers','distribution','periods','positions','quality'].forEach(x=>$(x).innerHTML='<div class="empty">Veri bekleniyor.</div>');$('generated').innerHTML='';$('generate').disabled=true;$('predict').disabled=true;$('backtest').disabled=true;$('backtestResults').innerHTML='<div class="empty">Veri bekleniyor.</div>';$('backtestInfo').textContent='Önce veriyi analiz et.';$('predictions').innerHTML='<div class="empty">Veri bekleniyor.</div>';$('predictInfo').textContent='Önce geçmiş sonuçları yükleyip analiz et.';$('theoryOdds').textContent='—';$('modelOdds').textContent='—';$('message').textContent='Veri temizlendi.';});
  $('sample').addEventListener('click',()=>{const blob=new Blob(['numara\n0000000\n'],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='milli-piyango-veri-sablonu.csv';a.click();URL.revokeObjectURL(a.href);});
  $('generate').addEventListener('click',()=>{const len=Math.max(1,Math.min(12,+$('length').value||7)),qty=Math.max(1,Math.min(20,+$('quantity').value||5));const out=new Set();while(out.size<qty){let n='';for(let i=0;i<len;i++)n+=Math.floor(Math.random()*10);out.add(n)}$('generated').innerHTML=[...out].map(n=>'<span class="pill">'+n+'</span>').join('');});
 })();
