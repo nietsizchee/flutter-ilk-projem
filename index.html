@@ -199,8 +199,8 @@
    while(candidates.size<qty&&attempts<10000){candidates.add(randomNumber(len));attempts++;}
    const list=[...candidates],space=Math.pow(10,len),single=1/space,combined=list.length/space;
    const sci=x=>x.toExponential(3);
-   $('theoryOdds').textContent='1 / '+fmt(space);
-   $('modelOdds').textContent=list.length+' / '+fmt(space);
+   $('theoryOdds').textContent=(single*100).toLocaleString('tr-TR',{minimumFractionDigits:6,maximumFractionDigits:6})+'%';
+   $('modelOdds').textContent=(combined*100).toLocaleString('tr-TR',{minimumFractionDigits:6,maximumFractionDigits:6})+'%';
    $('predictions').innerHTML=list.length?'<div class="tablewrap"><table><thead><tr><th>#</th><th>Rastgele aday numara</th><th>Teorik büyük ikramiye olasılığı*</th></tr></thead><tbody>'+list.map((n,i)=>'<tr><td>'+(i+1)+'</td><td><b style="font-size:16px;letter-spacing:.08em">'+n+'</b></td><td>'+(single*100).toLocaleString('tr-TR',{minimumFractionDigits:6,maximumFractionDigits:6})+'% (1 / '+fmt(space)+')</td></tr>').join('')+'</tbody></table></div>':'<div class="empty">Aday üretilemedi. Yeniden dene.</div>';
    $('predictInfo').textContent=list.length+' farklı numara üretildi. Her birinin şansı eşittir: '+sci(single)+'. Bu farklı numaralardan en az birinin büyük ikramiyeyi kazanma olasılığı, tek kazanan numara varsayımıyla '+sci(combined)+' ('+list.length+'/'+fmt(space)+'). '+(window.crypto&&window.crypto.getRandomValues?'Tarayıcının kriptografik rastgele sayı kaynağı kullanıldı.':'Güvenli rastgele kaynak kullanılamadı; standart rastgele üreticiye geçildi.');
  }
