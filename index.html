@@ -31,41 +31,52 @@
     <section class="panel"><h2>En sık görülen rakamlar</h2><p class="sub">Tüm numaralardaki rakamların toplam frekansı.</p><div id="digitBars" class="empty">Veri yüklendiğinde gösterilecek.</div></section>
     <section class="panel"><h2>En sık görülen tam numaralar</h2><p class="sub">Yalnızca aynı uzunluktaki tam numaralar karşılaştırılır.</p><div id="topNumbers" class="empty">Veri yüklendiğinde gösterilecek.</div></section>
     <section class="panel full"><div class="sectionhead"><div><h2>Numara dağılımı</h2><p class="sub">Sıralı numaraların tek/çift ve rakam toplamı dağılımı.</p></div></div><div id="distribution" class="empty">Veri yüklendiğinde gösterilecek.</div></section>
+    <section class="panel"><h2>Dönem karşılaştırması</h2><p class="sub">Veri sırası eskiden yeniye olmalıdır. Son dönemlerin rakam dağılımını karşılaştır.</p><div id="periods" class="empty">Veri yüklendiğinde gösterilecek.</div></section>
+    <section class="panel"><h2>Hane bazlı dağılım</h2><p class="sub">Her basamaktaki rakamların görülme sıklığı.</p><div id="positions" class="empty">Veri yüklendiğinde gösterilecek.</div></section>
+    <section class="panel full"><h2>Veri kalite kontrolü</h2><p class="sub">Yüklenen listenin tekrar ve biçim kontrolleri.</p><div id="quality" class="empty">Veri yüklendiğinde gösterilecek.</div></section>
     <section class="panel full"><div class="sectionhead"><div><h2>Rastgele kombinasyon üretici</h2><p class="sub">Seçilen uzunlukta rastgele numara üretir; istatistiksel avantaj sağlamaz.</p></div><button class="btn secondary" id="generate" disabled>YENİ NUMARALAR ÜRET</button></div><div class="actions" style="margin:12px 0"><input class="field" id="length" type="number" min="1" max="12" value="7" style="max-width:100px"><input class="field" id="quantity" type="number" min="1" max="20" value="5" style="max-width:100px"></div><div id="generated" class="numberlist"><span class="help">Önce analiz için veri yükle.</span></div></section>
   </main>
   <div class="footer">DARK ANALYSIS • Sonuçlar yalnızca yüklediğin veri kümesini temsil eder. Resmî çekiliş sonuçlarıyla doğrulama sorumluluğu kullanıcıya aittir.</div>
 </div>
 <script>
 (() => {
- const $=id=>document.getElementById(id); let draws=[];
- const cleanLine=s=>String(s||'').trim().replace(/^["']|["']$/g,'');
+ const $=id=>document.getElementById(id);
+ let draws=[];
+ const cleanLine=s=>String(s||'').trim().replace(/^["']|["']$/g,'').replace(/^\uFEFF/,'');
  function parse(text){return text.split(/[\r\n;,\t]+/).map(cleanLine).filter(x=>/^\d{1,12}$/.test(x));}
  function fmt(n){return new Intl.NumberFormat('tr-TR').format(n)}
+ function counts(list){const f=Array(10).fill(0);list.forEach(n=>[...n].forEach(d=>f[+d]++));return f}
+ function bars(f){const max=Math.max(...f,1);return '<div class="bars">'+f.map((v,i)=>'<div class="barrow"><b>'+i+'</b><div class="bar"><i style="width:'+(v/max*100)+'%"></i></div><span>'+fmt(v)+'</span></div>').join('')+'</div>'}
  function analyze(){
-   const rows=parse($('raw').value); if(!rows.length){$('message').textContent='Geçerli numara bulunamadı. Yalnızca rakamlardan oluşan satırlar gir.';return}
+   const rows=parse($('raw').value);
+   if(!rows.length){$('message').textContent='Geçerli numara bulunamadı. Yalnızca rakamlardan oluşan satırlar gir.';return}
    const lenCount={};rows.forEach(x=>lenCount[x.length]=(lenCount[x.length]||0)+1);
-   const mainLen=Object.entries(lenCount).sort((a,b)=>b[1]-a[1])[0][0];
-   draws=rows.filter(x=>x.length===Number(mainLen));
-   const freq=Array(10).fill(0);draws.forEach(n=>[...n].forEach(d=>freq[+d]++));
-   const nums={};draws.forEach(n=>nums[n]=(nums[n]||0)+1);
+   const mainLen=Number(Object.entries(lenCount).sort((a,b)=>b[1]-a[1]||Number(b[0])-Number(a[0]))[0][0]);
+   const ignored=rows.filter(x=>x.length!==mainLen);
+   draws=rows.filter(x=>x.length===mainLen);
+   const freq=counts(draws), nums={};draws.forEach(n=>nums[n]=(nums[n]||0)+1);
    const ranked=Object.entries(nums).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
    const totals=draws.map(n=>[...n].reduce((s,d)=>s+ +d,0));
    const even=draws.reduce((s,n)=>s+[...n].filter(d=>+d%2===0).length,0)/(draws.length*mainLen)*100;
    $('drawCount').textContent=fmt(draws.length);$('uniqueCount').textContent=fmt(Object.keys(nums).length);$('digits').textContent=mainLen+' hane';
-   $('message').textContent=draws.length+' kayıt analiz edildi. Farklı uzunluktaki '+(rows.length-draws.length)+' satır ana analiz dışında bırakıldı.';
-   const max=Math.max(...freq,1);
-   $('digitBars').innerHTML='<div class="bars">'+freq.map((v,i)=>'<div class="barrow"><b>'+i+'</b><div class="bar"><i style="width:'+(v/max*100)+'%"></i></div><span>'+fmt(v)+'</span></div>').join('')+'</div>';
+   $('message').textContent=draws.length+' kayıt analiz edildi. Farklı uzunluktaki '+ignored.length+' satır ana analiz dışında bırakıldı. Dönem karşılaştırması için kayıtları eskiden yeniye sırala.';
+   $('digitBars').innerHTML=bars(freq);
    $('topNumbers').innerHTML=ranked.length?'<div class="numberlist">'+ranked.slice(0,10).map(([n,c])=>'<span class="pill">'+n+' <b>×'+c+'</b></span>').join('')+'</div>':'<div class="empty">Tekil numara yok.</div>';
-   const mean=totals.reduce((a,b)=>a+b,0)/totals.length;
-   const min=Math.min(...totals),maxSum=Math.max(...totals);
-   const mostDigit=freq.indexOf(Math.max(...freq));
+   const mean=totals.reduce((a,b)=>a+b,0)/totals.length, min=Math.min(...totals), maxSum=Math.max(...totals), mostDigit=freq.indexOf(Math.max(...freq));
    $('summary').innerHTML='<div class="stats" style="grid-template-columns:repeat(2,1fr);margin:0"><div class="stat"><span>En sık rakam</span><strong>'+mostDigit+'</strong></div><div class="stat"><span>Ortalama rakam toplamı</span><strong>'+mean.toFixed(1)+'</strong></div><div class="stat"><span>En düşük toplam</span><strong>'+min+'</strong></div><div class="stat"><span>En yüksek toplam</span><strong>'+maxSum+'</strong></div></div>';
    $('distribution').innerHTML='<div class="stats" style="grid-template-columns:repeat(3,1fr);margin:0"><div class="stat"><span>Tek rakam oranı</span><strong>'+(100-even).toFixed(1)+'%</strong></div><div class="stat"><span>Çift rakam oranı</span><strong>'+even.toFixed(1)+'%</strong></div><div class="stat"><span>Ortalama hane toplamı</span><strong>'+mean.toFixed(2)+'</strong></div></div><p class="help">Bu oranlar geçmiş veriyi özetler; gelecek çekilişin dağılımını öngörmez.</p>';
+   const periods=[10,50,100].filter(k=>draws.length>=k);
+   $('periods').innerHTML=periods.length?periods.map(k=>{const p=counts(draws.slice(-k));const total=p.reduce((a,b)=>a+b,0);const top=p.indexOf(Math.max(...p));return '<div style="margin:12px 0"><div class="sectionhead"><b>Son '+k+' çekiliş</b><span class="help">En sık rakam: '+top+' · '+(p[top]/total*100).toFixed(1)+'%</span></div>'+bars(p)+'</div>'}).join(''):'<div class="empty">Son 10, 50 veya 100 çekiliş karşılaştırması için daha fazla kayıt yükle.</div>';
+   const pos=Array.from({length:mainLen},()=>Array(10).fill(0));
+   draws.forEach(n=>[...n].forEach((d,i)=>pos[i][+d]++));
+   $('positions').innerHTML=pos.map((p,i)=>'<div style="margin:10px 0"><b style="font-size:12px">Hane '+(i+1)+'</b>'+bars(p)+'</div>').join('');
+   const duplicates=draws.length-Object.keys(nums).length;
+   $('quality').innerHTML='<div class="stats" style="grid-template-columns:repeat(3,1fr);margin:0"><div class="stat"><span>Geçerli kayıt</span><strong>'+draws.length+'</strong></div><div class="stat"><span>Tekrarlanan satır</span><strong>'+duplicates+'</strong></div><div class="stat"><span>Uzunluğu farklı</span><strong>'+ignored.length+'</strong></div></div><p class="help">Tekrarlanan satırlar otomatik silinmez. Gerçek çekilişlerde aynı numaranın tekrar durumu ve kaynak verinin doğruluğu ayrıca kontrol edilmelidir.</p>';
    $('length').value=mainLen;$('generate').disabled=false;$('generated').innerHTML='';
  }
  $('analyze').addEventListener('click',analyze);
  $('file').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;$('raw').value=await f.text();$('message').textContent=f.name+' yüklendi. Analiz etmeye hazır.';});
- $('clear').addEventListener('click',()=>{$('raw').value='';draws=[];['drawCount','uniqueCount','digits'].forEach(x=>$(x).textContent='—');['summary','digitBars','topNumbers','distribution'].forEach(x=>$(x).innerHTML='<div class="empty">Veri bekleniyor.</div>');$('generated').innerHTML='';$('generate').disabled=true;$('message').textContent='Veri temizlendi.';});
+ $('clear').addEventListener('click',()=>{$('raw').value='';draws=[];['drawCount','uniqueCount','digits'].forEach(x=>$(x).textContent='—');['summary','digitBars','topNumbers','distribution','periods','positions','quality'].forEach(x=>$(x).innerHTML='<div class="empty">Veri bekleniyor.</div>');$('generated').innerHTML='';$('generate').disabled=true;$('message').textContent='Veri temizlendi.';});
  $('sample').addEventListener('click',()=>{const blob=new Blob(['numara\n0000000\n'],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='milli-piyango-veri-sablonu.csv';a.click();URL.revokeObjectURL(a.href);});
  $('generate').addEventListener('click',()=>{const len=Math.max(1,Math.min(12,+$('length').value||7)),qty=Math.max(1,Math.min(20,+$('quantity').value||5));const out=new Set();while(out.size<qty){let n='';for(let i=0;i<len;i++)n+=Math.floor(Math.random()*10);out.add(n)}$('generated').innerHTML=[...out].map(n=>'<span class="pill">'+n+'</span>').join('');});
 })();
