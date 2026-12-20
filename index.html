@@ -206,7 +206,35 @@
  $('analyze').addEventListener('click',analyze);
  $('predict').addEventListener('click',predict);
  $('backtest').addEventListener('click',backtest);
- $('file').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;$('raw').value=await f.text();$('message').textContent=f.name+' yüklendi. Analiz etmeye hazır.';});
+ $('file').addEventListener('change',e=>{
+   const file=e.target.files&&e.target.files[0];
+   if(!file)return;
+   $('message').textContent='Dosya okunuyor: '+file.name;
+   const reader=new FileReader();
+   reader.onload=()=>{
+     try{
+       const content=String(reader.result||'').replace(/^\\uFEFF/,'');
+       if(!content.trim())throw new Error('Dosya boş görünüyor.');
+       let values=[];
+       const rows=parseCsvRows(content);
+       if(rows.length>1){
+         const headers=rows[0].map(x=>x.trim().replace(/^"|"$/g,'').toLocaleLowerCase('tr-TR').replace(/[ıİ]/g,'i').replace(/[_ -]/g,''));
+         const candidates=['kazanan_numara','kazanan numara','numaralar','numara','number','winningnumber','biletno','numara'].map(x=>x.replace(/[ıİ]/g,'i').replace(/[_ -]/g,''));
+         let index=headers.findIndex(h=>candidates.includes(h));
+         if(index>=0) values=rows.slice(1).map(r=>String(r[index]||'').trim().replace(/^"|"$/g,'')).filter(x=>/^\\d{1,12}$/.test(x));
+       }
+       if(!values.length) values=parse(content);
+       if(!values.length)throw new Error('CSV içinde okunabilir numara bulunamadı. Numara sütununu kontrol et.');
+       $('raw').value=values.join('\\n');
+       analyze();
+       $('message').textContent=file.name+' başarıyla yüklendi: '+values.length+' numara okundu ve analiz edildi.';
+     }catch(err){
+       $('message').textContent='CSV yükleme hatası: '+(err&&err.message?err.message:String(err));
+     }
+   };
+   reader.onerror=()=>{$('message').textContent='Dosya okunamadı. CSV dosyasını yeniden seçmeyi dene.';};
+   reader.readAsText(file,'UTF-8');
+ });
  $('clear').addEventListener('click',()=>{$('raw').value='';draws=[];['drawCount','uniqueCount','digits'].forEach(x=>$(x).textContent='—');['summary','digitBars','topNumbers','distribution','periods','positions','quality'].forEach(x=>$(x).innerHTML='<div class="empty">Veri bekleniyor.</div>');$('generated').innerHTML='';$('generate').disabled=true;$('predict').disabled=true;$('backtest').disabled=true;$('backtestResults').innerHTML='<div class="empty">Veri bekleniyor.</div>';$('backtestInfo').textContent='Önce veriyi analiz et.';$('predictions').innerHTML='<div class="empty">Veri bekleniyor.</div>';$('predictInfo').textContent='Önce geçmiş sonuçları yükleyip analiz et.';$('theoryOdds').textContent='—';$('modelOdds').textContent='—';$('message').textContent='Veri temizlendi.';});
  $('sample').addEventListener('click',()=>{const blob=new Blob(['numara\n0000000\n'],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='milli-piyango-veri-sablonu.csv';a.click();URL.revokeObjectURL(a.href);});
  // Otomatik yükleme, aşağıdaki bağımsız güvenli başlatıcı tarafından yapılır.
