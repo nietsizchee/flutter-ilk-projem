@@ -17,12 +17,12 @@
 <body>
 <div class="shell">
   <header class="top"><div class="brand"><div class="mark">DA</div><div><strong>DARK ANALYSIS</strong><small>VERİ ODAKLI İSTATİSTİK PLATFORMU</small></div></div><div class="status">MİLLİ PİYANGO / ANALİZ MODÜLÜ 01</div></header>
-  <section class="hero"><div class="eyebrow">Milli Piyango • Klasik çekiliş</div><h1>Şansa değil, veriye bak.</h1><p>Geçmiş çekiliş sonuçlarını yükle; sayı frekanslarını, dağılımları ve dönemsel değişimleri tek ekranda incele. <a href="https://www.millipiyangoonline.com/draws" target="_blank" rel="noopener" style="color:#a0b0ff">Resmî çekiliş sonuçları ↗</a></p></section>
+  <section class="hero"><div class="eyebrow">Milli Piyango • Klasik çekiliş</div><h1>Şansa değil, veriye bak.</h1><p>Geçmiş çekiliş sonuçlarını yükle; sayı frekanslarını, dağılımları ve dönemsel değişimleri tek ekranda incele. <a href="https://www.mpi.gov.tr/winners" target="_blank" rel="noopener" style="color:#a0b0ff">Resmî çekiliş sonuçları ↗</a></p></section>
   <div class="notice"><b>Önemli:</b> Milli Piyango çekilişleri rastgeledir. Geçmişte sık çıkan veya uzun süredir çıkmayan bir numaranın sonraki çekilişte çıkma olasılığı artmaz. Bu araç kazanma garantisi veya güvenilir tahmin sunmaz; yalnızca istatistiksel inceleme yapar.</div>
   <main class="grid">
     <section class="panel"><h2>Veri merkezi</h2><p class="sub">Resmî sonuçlardan hazırladığın CSV dosyasını seç veya numaraları satır satır yapıştır.</p>
       <div class="actions"><label class="btn" for="file">CSV DOSYASI YÜKLE</label><input id="file" type="file" accept=".csv,.txt" hidden><button class="btn secondary" id="sample">ÖRNEK ŞABLONU İNDİR</button><button class="btn secondary" id="clear">VERİYİ TEMİZLE</button></div>
-      <p class="help">CSV: Her satıra bir kazanan numara yaz. Başlık satırı varsa otomatik atlanır. Rakamlar baştaki sıfırları korumak için metin olarak okunur.</p>
+      <p class="help">CSV: Her satıra bir kazanan numara yaz. Başlık satırı varsa otomatik atlanır. Rakamlar baştaki sıfırları korumak için metin olarak okunur. Dönem karşılaştırması için kayıtları eskiden yeniye sırala. Resmî arşiv: mpi.gov.tr/winners.</p>
       <textarea class="field" id="raw" placeholder="Örn.&#10;0123456&#10;7654321&#10;1234567"></textarea>
       <div class="actions" style="margin-top:10px"><button class="btn" id="analyze">VERİYİ ANALİZ ET</button></div><div class="help" id="message" aria-live="polite">Henüz veri yüklenmedi. Analiz için geçmiş sonuç ekle.</div>
       <div class="stats"><div class="stat"><span>Çekiliş sayısı</span><strong id="drawCount">—</strong></div><div class="stat"><span>Tekil numara</span><strong id="uniqueCount">—</strong></div><div class="stat"><span>Numara uzunluğu</span><strong id="digits">—</strong></div></div>
