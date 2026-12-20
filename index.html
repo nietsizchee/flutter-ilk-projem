@@ -49,7 +49,7 @@
 
  const DATA_URL='https://www.lotobak.com.tr/veri/indir/milli-piyango.csv';
  function parseCsvRows(text){
-   const first=(text.split(/\\r?\\n/,1)[0]||'');
+   const first=(text.split(/\r?\n/,1)[0]||'');
    const delimiter=(first.match(/;/g)||[]).length>(first.match(/,/g)||[]).length?';':',';
    const rows=[];let row=[],cell='',quoted=false;
    for(let i=0;i<text.length;i++){
@@ -57,7 +57,7 @@
      if(ch==='"'&&quoted&&text[i+1]==='"'){cell+='"';i++;}
      else if(ch==='"')quoted=!quoted;
      else if(ch===delimiter&&!quoted){row.push(cell);cell='';}
-     else if((ch==='\\n'||ch==='\\r')&&!quoted){if(ch==='\\r'&&text[i+1]==='\\n')i++;row.push(cell);if(row.some(v=>v.trim()))rows.push(row);row=[];cell='';}
+     else if((ch==='\n'||ch==='\r')&&!quoted){if(ch==='\r'&&text[i+1]==='\n')i++;row.push(cell);if(row.some(v=>v.trim()))rows.push(row);row=[];cell='';}
      else cell+=ch;
    }
    row.push(cell);if(row.some(v=>v.trim()))rows.push(row);
@@ -71,7 +71,7 @@
      if(!response.ok)throw new Error('Veri kaynağı HTTP '+response.status+' yanıtı verdi.');
      const rows=parseCsvRows(await response.text());
      if(rows.length<2)throw new Error('Kaynak dosyada okunabilir kayıt bulunamadı.');
-     const headers=rows[0].map(x=>x.replace(/^\\uFEFF/,'').trim().toLocaleLowerCase('tr-TR'));
+     const headers=rows[0].map(x=>x.replace(/^\uFEFF/,'').trim().toLocaleLowerCase('tr-TR'));
      const dateIndex=headers.indexOf('tarih'),numbersIndex=headers.indexOf('numaralar');
      if(dateIndex<0||numbersIndex<0)throw new Error('CSV biçimi beklenen tarih/numaralar sütunlarını içermiyor.');
      const grouped=new Map();
@@ -79,17 +79,17 @@
        const date=(row[dateIndex]||'').trim(),raw=(row[numbersIndex]||'').trim();
        if(!date||!raw)continue;
        if(!grouped.has(date))grouped.set(date,[]);
-       grouped.get(date).push(...(raw.match(/\\d+/g)||[]));
+       grouped.get(date).push(...(raw.match(/\d+/g)||[]));
      }
      const all=[];let datesUsed=0;
      for(const date of [...grouped.keys()].sort()){
-       const values=[...new Set(grouped.get(date).filter(x=>/^\\d{3,9}$/.test(x)))];
+       const values=[...new Set(grouped.get(date).filter(x=>/^\d{3,9}$/.test(x)))];
        if(!values.length)continue;
        const maxLen=Math.max(...values.map(x=>x.length));
        all.push(...values.filter(x=>x.length===maxLen));datesUsed++;
      }
      if(!all.length)throw new Error('Kaynak dosyada analiz edilebilir tam bilet numarası bulunamadı.');
-     $('raw').value=all.join('\\n');analyze();
+     $('raw').value=all.join('\n');analyze();
      $('message').textContent='Otomatik yüklendi: '+fmt(all.length)+' tam bilet numarası / '+fmt(datesUsed)+' çekiliş tarihi. Kaynak: Lotobak açık veri arşivi.';
      btn.textContent='VERİLERİ YENİLE';
    }catch(err){
