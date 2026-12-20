@@ -20,9 +20,9 @@
   <section class="hero"><div class="eyebrow">Milli Piyango • Klasik çekiliş</div><h1>Şansa değil, veriye bak.</h1><p>Geçmiş çekiliş sonuçlarını yükle; sayı frekanslarını, dağılımları ve dönemsel değişimleri tek ekranda incele. <a href="https://www.mpi.gov.tr/winners" target="_blank" rel="noopener" style="color:#a0b0ff">Resmî çekiliş sonuçları ↗</a></p></section>
   <div class="notice"><b>Önemli:</b> Milli Piyango çekilişleri rastgeledir. Geçmişte sık çıkan veya uzun süredir çıkmayan bir numaranın sonraki çekilişte çıkma olasılığı artmaz. Bu araç kazanma garantisi veya güvenilir tahmin sunmaz; yalnızca istatistiksel inceleme yapar.</div>
   <main class="grid">
-    <section class="panel"><h2>Veri merkezi</h2><p class="sub">Resmî sonuçlardan hazırladığın CSV dosyasını seç veya numaraları satır satır yapıştır.</p>
+    <section class="panel"><h2>Veri merkezi</h2><p class="sub">Yalnızca büyük ikramiye kazanan numaralarını içeren CSV dosyasını seç veya 6–7 haneli numaraları satır satır yapıştır.</p>
       <div class="actions"><button class="btn" id="autoLoad">GEÇMİŞ VERİLERİ OTOMATİK YÜKLE</button><label class="btn secondary" for="file">CSV DOSYASI YÜKLE</label><input id="file" type="file" accept=".csv,.txt" hidden><button class="btn secondary" id="sample">ÖRNEK ŞABLONU İNDİR</button><button class="btn secondary" id="clear">VERİYİ TEMİZLE</button></div>
-      <p class="help">Otomatik veri kaynağı: Lotobak açık veri arşivi (resmî çekiliş sayfalarına dayalı, CC BY 4.0). Bu toplu dosyanın kapsadığı dönem güncel oyun kurallarıyla Ağustos 2020’den itibaren; daha eski çekilişler ayrıca resmî arşivden tamamlanmalıdır. <a href="https://www.lotobak.com.tr/veri/" target="_blank" rel="noopener" style="color:#a0b0ff">Kaynak ve lisans bilgisi</a>. CSV: Her satıra bir kazanan numara yaz. Başlık satırı varsa otomatik atlanır. Rakamlar baştaki sıfırları korumak için metin olarak okunur. Dönem karşılaştırması için kayıtları eskiden yeniye sırala. Resmî arşiv: mpi.gov.tr/winners.</p>
+      <p class="help">Otomatik veri kaynağı: Lotobak açık veri arşivi (resmî çekiliş sayfalarına dayalı, CC BY 4.0). Bu toplu dosyanın kapsadığı dönem güncel oyun kurallarıyla Ağustos 2020’den itibaren; daha eski çekilişler ayrıca resmî arşivden tamamlanmalıdır. <a href="https://www.lotobak.com.tr/veri/" target="_blank" rel="noopener" style="color:#a0b0ff">Kaynak ve lisans bilgisi</a>. CSV: Kategori sütunlu CSV dosyalarında yalnızca Büyük İkramiye kategorisi alınır; amorti, teselli ve diğer kategoriler dışarıda bırakılır. Elle yapıştırırken her satıra bir 6 veya 7 haneli büyük ikramiye numarası yaz. Rakamlar baştaki sıfırları korumak için metin olarak okunur. Dönem karşılaştırması için kayıtları eskiden yeniye sırala. Resmî arşiv: mpi.gov.tr/winners.</p>
       <textarea class="field" id="raw" placeholder="Örn.&#10;0123456&#10;7654321&#10;1234567"></textarea>
       <div class="actions" style="margin-top:10px"><button class="btn" id="analyze">VERİYİ ANALİZ ET</button></div><div class="help" id="message" aria-live="polite">Henüz veri yüklenmedi. Analiz için geçmiş sonuç ekle.</div>
       <div class="stats"><div class="stat"><span>Çekiliş sayısı</span><strong id="drawCount">—</strong></div><div class="stat"><span>Tekil numara</span><strong id="uniqueCount">—</strong></div><div class="stat"><span>Numara uzunluğu</span><strong id="digits">—</strong></div></div>
@@ -65,55 +65,66 @@
    row.push(cell);if(row.some(v=>v.trim()))rows.push(row);
    return rows;
  }
+
+ function normHeader(v){return String(v||'').trim().toLocaleLowerCase('tr-TR').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ı/g,'i').replace(/[^a-z0-9]/g,'');}
+ function digitsFromCell(v){return (String(v||'').match(/\d+/g)||[]).filter(x=>/^\d{6,7}$/.test(x));}
+ function amountValue(v){const n=String(v||'').replace(/[^0-9]/g,'');return n?Number(n):0;}
+ function jackpotRowsFromCsv(csv){
+   const rows=parseCsvRows(String(csv||'').replace(/^\uFEFF/,''));
+   if(rows.length<2)throw new Error('CSV içinde başlık ve veri satırı bulunamadı.');
+   const headers=rows[0].map(normHeader);
+   const find=names=>headers.findIndex(h=>names.includes(h));
+   const dateI=find(['tarih','date']);
+   const categoryI=find(['kategori','category','ikramiyekategorisi']);
+   const amountI=find(['tutar','ikramiyetutari','ikramiyetutaritl','amount','prizeamount']);
+   const numberI=find(['numaralar','kazanan_numara','kazanannumara','numara','number','winningnumber']);
+   if(numberI<0)throw new Error('CSV içinde numara sütunu bulunamadı.');
+   const data=rows.slice(1).map(r=>({date:dateI>=0?String(r[dateI]||'').trim():'',category:categoryI>=0?String(r[categoryI]||'').trim():'',amount:amountI>=0?amountValue(r[amountI]):0,numbers:digitsFromCell(r[numberI])})).filter(x=>x.numbers.length);
+   if(!data.length)throw new Error('CSV içinde 6 veya 7 haneli kazanan numara bulunamadı.');
+   if(categoryI>=0){
+     const explicit=data.filter(x=>normHeader(x.category).includes('buyukikramiye'));
+     if(explicit.length)return explicit.flatMap(x=>x.numbers);
+   }
+   if(dateI>=0){
+     const grouped=new Map();
+     data.forEach(x=>{const k=x.date||'tarihsiz';if(!grouped.has(k))grouped.set(k,[]);grouped.get(k).push(x);});
+     const selected=[];
+     for(const group of grouped.values()){
+       const max=Math.max(...group.map(x=>x.amount));
+       const winners=max>0?group.filter(x=>x.amount===max):group;
+       winners.forEach(x=>selected.push(...x.numbers));
+     }
+     if(selected.length)return selected;
+   }
+   if(categoryI>=0)throw new Error('Büyük ikramiye kategorisi bulunamadı; CSV kategori adlarını kontrol et.');
+   return data.flatMap(x=>x.numbers);
+ }
+
+
  async function loadHistoricalData(){
-   const btn=$('autoLoad');
-   btn.disabled=true;
-   btn.textContent='BAĞLANTI KURULUYOR…';
-   $('message').textContent='Otomatik yükleme başlatıldı. Lotobak arşivinden veri isteniyor…';
+   const btn=$('autoLoad');btn.disabled=true;btn.textContent='VERİLER ALINIYOR…';
+   $('message').textContent='Yalnızca büyük ikramiye numaraları indiriliyor…';
    try{
      const response=await fetch(DATA_URL+'?t='+Date.now(),{method:'GET',mode:'cors',cache:'no-store'});
      if(!response.ok)throw new Error('Veri kaynağı HTTP '+response.status+' yanıtı verdi.');
-     const csv=await response.text();
-     if(!csv || csv.length<100)throw new Error('Kaynak boş veya eksik yanıt döndürdü.');
-     const rows=parseCsvRows(csv);
-     if(rows.length<2)throw new Error('CSV satırları okunamadı. İlk satır: '+csv.slice(0,100));
-     const headers=rows[0].map(x=>x.replace(/^\uFEFF/,'').trim().replace(/^"|"$/g,'').toLocaleLowerCase('tr-TR'));
-     const dateIndex=headers.indexOf('tarih'),numbersIndex=headers.indexOf('numaralar');
-     if(dateIndex<0||numbersIndex<0)throw new Error('Beklenen sütunlar bulunamadı. Okunan başlıklar: '+headers.join(', '));
-     const grouped=new Map();
-     for(const row of rows.slice(1)){
-       const date=(row[dateIndex]||'').trim(),raw=(row[numbersIndex]||'').trim();
-       if(!date||!raw)continue;
-       if(!grouped.has(date))grouped.set(date,[]);
-       grouped.get(date).push(...(raw.match(/\d+/g)||[]));
-     }
-     const all=[];let datesUsed=0;
-     for(const date of [...grouped.keys()].sort()){
-       const values=[...new Set(grouped.get(date).filter(x=>/^\d{3,9}$/.test(x)))];
-       if(!values.length)continue;
-       const maxLen=Math.max(...values.map(x=>x.length));
-       all.push(...values.filter(x=>x.length===maxLen));datesUsed++;
-     }
-     if(!all.length)throw new Error('CSV indirildi ancak tam bilet numarası çıkarılamadı. Sütun: numaralar.');
-     $('raw').value=all.join('\n');
-     analyze();
-     $('message').textContent='Otomatik yüklendi: '+fmt(all.length)+' tam bilet numarası / '+fmt(datesUsed)+' çekiliş tarihi. Kaynak: Lotobak açık veri arşivi.';
-     btn.textContent='VERİLERİ YENİLE';
-   }catch(err){
-     const reason=err && err.message ? err.message : String(err);
-     $('message').textContent='Yükleme hatası: '+reason+'. Bu cihazın tarayıcısı veri kaynağına erişemedi. Hata metnini bana gönder.';
-     btn.textContent='TEKRAR DENE';
-   }finally{btn.disabled=false;}
+     const csv=await response.text();if(!csv||csv.length<100)throw new Error('Kaynak boş veya eksik yanıt döndürdü.');
+     const all=jackpotRowsFromCsv(csv),unique=[...new Set(all)];
+     if(!unique.length)throw new Error('Büyük ikramiye numarası bulunamadı.');
+     $('raw').value=unique.join('\n');analyze();
+     $('message').textContent='Yalnızca büyük ikramiye: '+fmt(unique.length)+' numara yüklendi. Amorti ve diğer kategoriler dahil edilmedi.';
+     btn.textContent='BÜYÜK İKRAMİYE VERİLERİNİ YENİLE';
+   }catch(err){$('message').textContent='Yükleme/analiz hatası: '+(err&&err.message?err.message:String(err));btn.textContent='TEKRAR DENE';}
+   finally{btn.disabled=false;}
  }
- function parse(text){return text.split(/[\r\n;,\t]+/).map(cleanLine).filter(x=>/^\d{1,12}$/.test(x));}
+ function parse(text){return text.split(/[\r\n;,\t]+/).map(cleanLine).filter(x=>/^\d{6,7}$/.test(x));}
  function fmt(n){return new Intl.NumberFormat('tr-TR').format(n)}
  function counts(list){const f=Array(10).fill(0);list.forEach(n=>[...n].forEach(d=>f[+d]++));return f}
  function bars(f){const max=Math.max(...f,1);return '<div class="bars">'+f.map((v,i)=>'<div class="barrow"><b>'+i+'</b><div class="bar"><i style="width:'+(v/max*100)+'%"></i></div><span>'+fmt(v)+'</span></div>').join('')+'</div>'}
  function analyze(){
    const rows=parse($('raw').value);
-   if(!rows.length){$('message').textContent='Geçerli numara bulunamadı. Yalnızca rakamlardan oluşan satırlar gir.';return}
+   if(!rows.length){draws=[];$('message').textContent='Analiz edilecek büyük ikramiye numarası bulunamadı. Yalnızca 6 veya 7 haneli numaralar kabul edilir.';return}
    const lenCount={};rows.forEach(x=>lenCount[x.length]=(lenCount[x.length]||0)+1);
-   const eligible=Object.entries(lenCount).filter(([len])=>Number(len)>=3);const pool=eligible.length?eligible:Object.entries(lenCount);const preferred=pool.find(([len])=>Number(len)===7);const mainLen=Number((preferred||pool.sort((a,b)=>b[1]-a[1]||Number(b[0])-Number(a[0]))[0])[0]);
+   const pool=Object.entries(lenCount);const mainLen=Number(pool.sort((a,b)=>b[1]-a[1]||Number(b[0])-Number(a[0]))[0][0]);
    const ignored=rows.filter(x=>x.length!==mainLen);
    draws=rows.filter(x=>x.length===mainLen);
    const freq=counts(draws), nums={};draws.forEach(n=>nums[n]=(nums[n]||0)+1);
@@ -121,7 +132,7 @@
    const totals=draws.map(n=>[...n].reduce((s,d)=>s+ +d,0));
    const even=draws.reduce((s,n)=>s+[...n].filter(d=>+d%2===0).length,0)/(draws.length*mainLen)*100;
    $('drawCount').textContent=fmt(draws.length);$('uniqueCount').textContent=fmt(Object.keys(nums).length);$('digits').textContent=mainLen+' hane';
-   $('message').textContent=draws.length+' adet '+mainLen+' haneli numara analiz edildi. '+ignored.length+' farklı uzunluktaki satır ana analiz dışında bırakıldı. Klasik Milli Piyango için 7 haneli numaralar önceliklidir.';
+   $('message').textContent=draws.length+' adet '+mainLen+' haneli numara analiz edildi. '+ignored.length+' farklı uzunluktaki satır ana analiz dışında bırakıldı. Yalnızca büyük ikramiye kayıtları analiz edilir.';
    $('digitBars').innerHTML=bars(freq);
    $('topNumbers').innerHTML=ranked.length?'<div class="numberlist">'+ranked.slice(0,10).map(([n,c])=>'<span class="pill">'+n+' <b>×'+c+'</b></span>').join('')+'</div>':'<div class="empty">Tekil numara yok.</div>';
    const mean=totals.reduce((a,b)=>a+b,0)/totals.length, min=Math.min(...totals), maxSum=Math.max(...totals), mostDigit=freq.indexOf(Math.max(...freq));
@@ -206,32 +217,22 @@
  $('analyze').addEventListener('click',analyze);
  $('predict').addEventListener('click',predict);
  $('backtest').addEventListener('click',backtest);
+
  $('file').addEventListener('change',e=>{
-   const file=e.target.files&&e.target.files[0];
-   if(!file)return;
+   const file=e.target.files&&e.target.files[0];if(!file)return;
    $('message').textContent='Dosya okunuyor: '+file.name;
    const reader=new FileReader();
    reader.onload=()=>{
      try{
        const content=String(reader.result||'').replace(/^\uFEFF/,'');
        if(!content.trim())throw new Error('Dosya boş görünüyor.');
-       const rows=parseCsvRows(content);
-       let values=[];
-       if(rows.length>1){
-         const normalize=s=>String(s||'').trim().replace(/^"|"$/g,'').toLocaleLowerCase('tr-TR').replace(/[ıİ]/g,'i').replace(/[_ -]/g,'');
-         const headers=rows[0].map(normalize);
-         const candidates=['kazanan_numara','kazanan numara','numaralar','numara','number','winningnumber','biletno'].map(normalize);
-         const index=headers.findIndex(h=>candidates.includes(h));
-         if(index>=0) values=rows.slice(1).map(r=>String(r[index]||'').trim().replace(/^"|"$/g,'')).filter(x=>/^\d{1,12}$/.test(x));
-       }
-       if(!values.length) values=parse(content);
-       if(!values.length)throw new Error('CSV içinde okunabilir numara bulunamadı. Numara sütununu kontrol et.');
-       $('raw').value=values.join('\n');
-       analyze();
-       $('message').textContent=file.name+' başarıyla yüklendi: '+values.length+' numara okundu. Analiz tamamlandı.';
-     }catch(err){
-       $('message').textContent='CSV yükleme hatası: '+(err&&err.message?err.message:String(err));
-     }
+       let values;
+       try{values=jackpotRowsFromCsv(content);}catch(csvError){values=parse(content);}
+       values=[...new Set(values.filter(x=>/^\d{6,7}$/.test(x)))];
+       if(!values.length)throw new Error('Dosyada büyük ikramiye için uygun 6 veya 7 haneli numara bulunamadı.');
+       $('raw').value=values.join('\n');analyze();
+       $('message').textContent=file.name+': yalnızca büyük ikramiye numaraları '+fmt(values.length)+' kayıt olarak yüklendi.';
+     }catch(err){$('message').textContent='CSV yükleme hatası: '+(err&&err.message?err.message:String(err));}
    };
    reader.onerror=()=>{$('message').textContent='Dosya okunamadı. CSV dosyasını yeniden seçmeyi dene.';};
    reader.readAsText(file,'UTF-8');
