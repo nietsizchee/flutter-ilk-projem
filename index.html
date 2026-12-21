@@ -19,7 +19,29 @@
   <header class="top"><div class="brand"><div class="mark">DA</div><div><strong>DARK ANALYSIS</strong><small>VERİ ODAKLI İSTATİSTİK PLATFORMU</small></div></div><div class="status">MİLLİ PİYANGO / ANALİZ MODÜLÜ 01</div></header>
   <section class="hero"><div class="eyebrow">Milli Piyango • Klasik çekiliş</div><h1>Şansa değil, veriye bak.</h1><p>Geçmiş çekiliş sonuçlarını yükle; sayı frekanslarını, dağılımları ve dönemsel değişimleri tek ekranda incele. <a href="https://www.mpi.gov.tr/winners" target="_blank" rel="noopener" style="color:#a0b0ff">Resmî çekiliş sonuçları ↗</a></p></section>
   <div class="notice"><b>Önemli:</b> Milli Piyango çekilişleri rastgeledir. Geçmişte sık çıkan veya uzun süredir çıkmayan bir numaranın sonraki çekilişte çıkma olasılığı artmaz. Bu araç kazanma garantisi veya güvenilir tahmin sunmaz; yalnızca istatistiksel inceleme yapar.</div>
-  <main class="grid">
+  <main class="grid">\n
+    <section class="panel full" id="lottoLab" style="border-color:#465276">
+      <div class="sectionhead"><div><div class="eyebrow">YENİ MODÜL · CANLI VERİ</div><h2 style="font-size:18px;margin-top:5px">Süper Loto & Çılgın Sayısal Loto Analiz Merkezi</h2><p class="sub">Çekiliş arşivleri otomatik alınır; sonuçlar tarih, kaynak ve oyun kurallarına göre ayrı analiz edilir.</p></div><button class="btn" id="loadLottoData">İKİ OYUNUN VERİLERİNİ YÜKLE</button></div>
+      <div class="stats" style="grid-template-columns:repeat(2,1fr)">
+        <div class="stat"><span>Süper Loto · kayıt</span><strong id="slCount">—</strong><em id="slDate" class="help">Henüz yüklenmedi</em></div>
+        <div class="stat"><span>Çılgın Sayısal · kayıt</span><strong id="csCount">—</strong><em id="csDate" class="help">Henüz yüklenmedi</em></div>
+      </div>
+      <div class="actions" style="margin:16px 0 12px"><button class="btn secondary" data-game="super" id="tabSuper">SÜPER LOTO · 6/60</button><button class="btn secondary" data-game="crazy" id="tabCrazy">ÇILGIN SAYISAL · 6/90</button><span class="help" id="lottoStatus" aria-live="polite">Verileri yüklemek için butona bas.</span></div>
+      <div class="stats" style="grid-template-columns:repeat(3,1fr)">
+        <div class="stat"><span>İncelenen çekiliş</span><strong id="lDraws">—</strong></div>
+        <div class="stat"><span>En sık çıkan sayı</span><strong id="lHot">—</strong></div>
+        <div class="stat"><span>En az çıkan sayı</span><strong id="lCold">—</strong></div>
+      </div>
+      <div class="actions" style="margin:14px 0"><label class="help" for="periodSelect">Analiz dönemi</label><select class="field" id="periodSelect" style="max-width:220px"><option value="all">Tüm arşiv</option><option value="250">Son 250 çekiliş</option><option value="100">Son 100 çekiliş</option><option value="50">Son 50 çekiliş</option><option value="25">Son 25 çekiliş</option><option value="10">Son 10 çekiliş</option></select><button class="btn secondary" id="exportLotto">GÖRÜNEN VERİYİ CSV İNDİR</button></div>
+      <div class="grid" style="grid-template-columns:1fr 1fr;gap:12px">
+        <div class="panel"><h2>Sayı frekansları</h2><p class="sub">Çekiliş başına görünme adedi ve oranı.</p><div id="lottoFreq" class="empty">Veri bekleniyor.</div></div>
+        <div class="panel"><h2>Tek / çift dağılımı</h2><p class="sub">Ana altı sayının dağılımı.</p><div id="lottoParity" class="empty">Veri bekleniyor.</div><h2 style="margin-top:18px">Gecikme analizi</h2><p class="sub">Son çekilişten beri çıkmayan sayılar.</p><div id="lottoDelay" class="numberlist"></div></div>
+      </div>
+      <div class="panel" style="margin-top:12px"><h2>En sık çıkan ikililer</h2><p class="sub">Seçili dönemde aynı çekilişte birlikte görülen ilk 15 çift.</p><div id="lottoPairs" class="numberlist"></div><h2 style="margin-top:18px">En sık çıkan üçlüler</h2><p class="sub">Aynı çekilişte birlikte görülen ilk 10 üçlü.</p><div id="lottoTriples" class="numberlist"></div></div>
+      <div class="panel" style="margin-top:12px"><h2>Son çekilişler</h2><p class="sub">En yeni çekilişler ve resmî sonuç bağlantıları.</p><div class="tablewrap" id="lottoRecent">Veri bekleniyor.</div></div>
+      <p class="help">Kaynak: <a href="https://www.lotobak.com.tr/veri/" target="_blank" rel="noopener" style="color:#a0b0ff">Lotobak açık veri</a> · Resmî sonuç kaynağı: Milli Piyango Online · CC BY 4.0. Eski oyun formatları (Süper Loto 6/54, Sayısal Loto 6/49) bu güncel 6/60 ve 6/90 analizlerine karıştırılmaz. Frekanslar geçmişi açıklar, gelecekteki çekiliş olasılıklarını artırmaz.</p>
+    </section>
+
     <section class="panel"><h2>Veri merkezi</h2><p class="sub">Yalnızca büyük ikramiye kazanan numaralarını içeren CSV dosyasını seç veya 6–7 haneli numaraları satır satır yapıştır.</p>
       <div class="actions"><button class="btn" id="autoLoad">GEÇMİŞ VERİLERİ OTOMATİK YÜKLE</button><label class="btn secondary" for="file">CSV DOSYASI YÜKLE</label><input id="file" type="file" accept=".csv,.txt" hidden><button class="btn secondary" id="sample">ÖRNEK ŞABLONU İNDİR</button><button class="btn secondary" id="clear">VERİYİ TEMİZLE</button></div>
       <p class="help">Otomatik veri kaynağı: Lotobak açık veri arşivi (resmî çekiliş sayfalarına dayalı, CC BY 4.0). Bu toplu dosyanın kapsadığı dönem güncel oyun kurallarıyla Ağustos 2020’den itibaren; daha eski çekilişler ayrıca resmî arşivden tamamlanmalıdır. <a href="https://www.lotobak.com.tr/veri/" target="_blank" rel="noopener" style="color:#a0b0ff">Kaynak ve lisans bilgisi</a>. CSV: Kategori sütunlu CSV dosyalarında yalnızca Büyük İkramiye kategorisi alınır; amorti, teselli ve diğer kategoriler dışarıda bırakılır. Elle yapıştırırken her satıra bir 6 veya 7 haneli büyük ikramiye numarası yaz. Rakamlar baştaki sıfırları korumak için metin olarak okunur. Dönem karşılaştırması için kayıtları eskiden yeniye sırala. Resmî arşiv: mpi.gov.tr/winners.</p>
